@@ -58,6 +58,14 @@
   #login .roomrow .rnd { flex: 0 0 auto; width: auto; min-width: 104px; max-width: none;
     padding: 0 12px; font-size: 13px; white-space: nowrap; }
   #login .note { font-size: 11px; color: #667781; margin-top: 16px; text-align: center; line-height: 1.8; max-width: 320px; }
+  #login { overflow-y: auto; }
+  #login .rooms { margin-top: 16px; width: 100%; max-width: 320px; }
+  #login .roomsLbl { font-size: 11px; color: #667781; margin-bottom: 8px; text-align: right; }
+  #login .roomsRow { display: flex; flex-wrap: wrap; gap: 8px; }
+  #login .rchip { background: #1f2c34; border: 1px solid #2a3942; color: #e9edef; border-radius: 18px;
+    padding: 8px 14px; font-size: 12px; cursor: pointer; white-space: nowrap; flex: 0 0 auto;
+    unicode-bidi: plaintext; text-align: start; }
+  #login .rchip.cur { border-color: var(--accent); }
 
   .topbar { background: #1f2c34; padding: 10px 14px; display: flex; align-items: center; gap: 12px; flex: 0 0 auto; }
   .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--accent); display: flex;
@@ -210,6 +218,11 @@
   </div>
   <button class="btn" onclick="start()">دخول</button>
 
+  <div id="roomsWrap" class="rooms hidden">
+    <div class="roomsLbl">غرفك — دوس على واحدة تدخلها على طول</div>
+    <div id="roomsRow" class="roomsRow"></div>
+  </div>
+
   <div class="note">
     اكتبوا نفس الكود انت وصاحبك وهتتكلموا فعلاً. خلي الكود ٦ حروف أو أرقام على الأقل.<br>
     خد بالك: ده سيرفر عام للتجربة، يعني أي حد يعرف الكود يقدر يقرا. متكتبوش حاجة سرية.
@@ -343,6 +356,37 @@ function saveMsgs(m) { localStorage.setItem(KEY + room, JSON.stringify(m)); }
    السيرفر هنا اسمه broker، وظيفته يوصّل الرسالة منك لأي حد
    فاتح نفس الغرفة. ده الجزء اللي كان ناقص قبل كده.
    ============================================================ */
+const RKEY = 'chat3_rooms';
+function loadRooms() { try { return JSON.parse(localStorage.getItem(RKEY) || '[]'); } catch (e) { return []; } }
+function saveRoomEntry(nm, rm) {
+  if (!nm || !rm) return;
+  let rs = loadRooms().filter(r => r.room !== rm);
+  rs.unshift({ name: nm, room: rm, at: Date.now() });
+  rs = rs.slice(0, 8);
+  try { localStorage.setItem(RKEY, JSON.stringify(rs)); } catch (e) {}
+}
+function renderRooms() {
+  const wrap = document.getElementById('roomsWrap');
+  const row  = document.getElementById('roomsRow');
+  if (!wrap || !row) return;
+  const rs = loadRooms();
+  if (!rs.length) { wrap.classList.add('hidden'); return; }
+  wrap.classList.remove('hidden');
+  row.innerHTML = '';
+  rs.forEach(function (r) {
+    const b = document.createElement('button');
+    b.className = 'rchip' + (r.room === room ? ' cur' : '');
+    b.textContent = r.name + ' \u00b7 #' + r.room;
+    b.onclick = function () { enterRoom(r.room, r.name); };
+    row.appendChild(b);
+  });
+}
+function enterRoom(rm, nm) {
+  document.getElementById('nameIn').value = nm || myName || '';
+  document.getElementById('roomIn').value = rm;
+  start();
+}
+
 function randRoom() {
   const a = 'abcdefghjkmnpqrstuvwxyz23456789';
   let out = '';
@@ -362,6 +406,8 @@ function start() {
   }
 
   localStorage.setItem('chat3_auth', JSON.stringify({ name: myName, room: room }));
+  saveRoomEntry(myName, room);
+  renderRooms();
 
   document.getElementById('myAv').textContent = myName[0];
   document.getElementById('roomTitle').textContent = 'غرفة ' + room;
@@ -975,6 +1021,7 @@ function logout() {
   document.getElementById('settings').classList.add('hidden');
   document.getElementById('nameIn').value = '';
   document.getElementById('passIn').value = '';
+  renderRooms();
 }
 
 /* ============================================================
@@ -1259,7 +1306,7 @@ if ('serviceWorker' in navigator) {
 (function autoLogin() {
   try {
     const a = JSON.parse(localStorage.getItem('chat3_auth') || 'null');
-    if (!a || !a.name || !a.room) return;
+    if (!a || !a.name || !a.room) { renderRooms(); return; }
     document.getElementById('nameIn').value = a.name;
     document.getElementById('roomIn').value = a.room;
     start();
