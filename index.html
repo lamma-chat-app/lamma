@@ -34,7 +34,8 @@
 <style>
   :root { --accent: #f5c453; --bubble: #6b4f12; }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; }
-  html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overscroll-behavior: none; }
+  html, body, body * { touch-action: pan-y; }
+  html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overscroll-behavior: none; }
   body { background: #0b141a; height: 100vh; height: 100dvh; overflow: hidden; }
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
   .hidden { display: none !important; }
@@ -706,6 +707,9 @@ function ac() {
     return audioCtx;
   } catch (e) { return null; }
 }
+document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive: false });
+document.addEventListener('touchmove', function(e){ if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
+document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive: false });
 document.addEventListener('touchstart', () => ac(), { once: true });
 document.addEventListener('click', () => ac(), { once: true });
 
@@ -1009,14 +1013,15 @@ function handleSignal(m) {
 function startRing() {
   stopRing();
   try {
-    ringCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (ringCtx.state === 'suspended') ringCtx.resume();
+    const ctx = ac();
+    if (!ctx) return;
+    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
     const one = () => {
-      const t = ringCtx.currentTime;
+      const t = ctx.currentTime;
       [0, 0.5].forEach(off => {
-        const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+        const o = ctx.createOscillator(), g = ctx.createGain();
         o.type = 'sine'; o.frequency.value = off ? 660 : 520;
-        o.connect(g); g.connect(ringCtx.destination);
+        o.connect(g); g.connect(ctx.destination);
         g.gain.setValueAtTime(0.0001, t + off);
         g.gain.exponentialRampToValueAtTime(0.16, t + off + 0.03);
         g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.42);
@@ -1030,7 +1035,6 @@ function startRing() {
 }
 function stopRing() {
   if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
-  if (ringCtx) { try { ringCtx.close(); } catch (e) {} ringCtx = null; }
   try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
 }
 
