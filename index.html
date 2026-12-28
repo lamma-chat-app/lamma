@@ -895,8 +895,8 @@ async function toggleRec() {
         const now = new Date();
         const time = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
 
+        const amid = newMid();
         if (connected) {
-          const amid = newMid();
           client.publish('simochat/' + room, JSON.stringify({
             n: myName, a: b64, mime: 'audio/webm', dur: dur, time: time,
             cid: MY_ID, pid: PID, mid: amid, ts: Date.now()
