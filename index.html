@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>LAMMA — شات سريع وسهل</title>
 <meta name="description" content="LAMMA شات بسيط وسريع: رسايل، صور، رسايل صوتية، ومكالمات. ادخل باسمك وكود الغرفة وابدأ.">
 <meta name="theme-color" content="#0b141a">
@@ -35,8 +35,8 @@
   :root { --accent: #f5c453; --bubble: #6b4f12; }
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, "Segoe UI", Tahoma, sans-serif; }
   html, body, body * { touch-action: pan-y; }
-  html, body { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overscroll-behavior: none; }
-  body { background: #0b141a; height: 100vh; height: 100dvh; overflow: hidden; }
+  html, body { height: 100%; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; overscroll-behavior: none; }
+  body { background: #0b141a; height: 100%; overflow: hidden; }
   .screen { position: absolute; inset: 0; display: flex; flex-direction: column; }
   .hidden { display: none !important; }
 
@@ -49,7 +49,7 @@
   #login h1 { font-size: 21px; margin-bottom: 6px; }
   #login p { font-size: 13px; color: #8696a0; margin-bottom: 24px; text-align: center; line-height: 1.7; }
   #login .field { width: 100%; max-width: 320px; background: #1f2c34; border-radius: 8px;
-    padding: 14px 16px; color: #e9edef; font-size: 15px; border: none; margin-bottom: 10px; outline: none; }
+    padding: 14px 16px; color: #e9edef; font-size: 16px; border: none; margin-bottom: 10px; outline: none; }
   #login .field::placeholder { color: #8696a0; }
   #login .btn { width: 100%; max-width: 320px; background: var(--accent); color: #0b141a; border: none;
     border-radius: 8px; padding: 14px; font-size: 16px; font-weight: 600; margin-top: 8px; cursor: pointer; }
@@ -82,7 +82,7 @@
   .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .srow label { font-size: 13px; color: #8696a0; }
   .srow input { background: #1f2c34; border: none; border-radius: 6px; padding: 8px 12px;
-    color: #e9edef; font-size: 14px; outline: none; width: 55%; text-align: right; }
+    color: #e9edef; font-size: 16px; outline: none; width: 55%; text-align: right; }
   .swatches { display: flex; gap: 8px; }
   .swatches span { width: 26px; height: 26px; border-radius: 50%; cursor: pointer;
     border: 2px solid #111b21; box-shadow: 0 0 0 1px #2a3942; }
@@ -152,7 +152,7 @@
 
   .inputbar { flex: 0 0 auto; background: #1f2c34; padding: 8px 10px; display: flex; gap: 8px; align-items: center; }
   .inputbar input { flex: 1 1 0; width: 0; min-width: 0; background: #2a3942; border: none; border-radius: 22px; padding: 12px 16px;
-    color: #e9edef; font-size: 15px; outline: none; }
+    color: #e9edef; font-size: 16px; outline: none; }
   .inputbar input::placeholder { color: #8696a0; }
   .send { width: 46px; height: 46px; border-radius: 50%; background: var(--accent); border: none;
     color: #0b141a; font-size: 20px; cursor: pointer; flex: 0 0 auto; }
@@ -180,7 +180,8 @@
   .callAv { width: 96px; height: 96px; border-radius: 50%; background: var(--accent); color: #0b141a;
     font-size: 38px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
   .callName { font-size: 21px; color: #e9edef; font-weight: 700; }
-  .callStatus { font-size: 13px; color: #8696a0; }
+  .callStatus { font-size: 13px; color: #8696a0; text-align: center; line-height: 1.7;
+    max-width: 320px; padding: 0 18px; }
   .callBtns { display: flex; gap: 26px; margin-top: 28px; }
   .callBtn { width: 62px; height: 62px; border-radius: 50%; border: none; font-size: 23px;
     cursor: pointer; color: #fff; display: flex; align-items: center; justify-content: center; }
@@ -294,7 +295,7 @@
     <button class="x" onclick="hideInstall()">✕</button>
   </div>
 
-  <div id="callScreen" class="hidden">
+  <div id="callScreen" class="hidden" onclick="resumeCallAudio()">
     <div class="callAv" id="callAv">?</div>
     <div class="callName" id="callName">—</div>
     <div class="callStatus" id="callStatus">—</div>
@@ -756,8 +757,47 @@ function ac() {
 document.addEventListener('gesturestart', function(e){ e.preventDefault(); }, { passive: false });
 document.addEventListener('touchmove', function(e){ if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 document.addEventListener('dblclick', function(e){ e.preventDefault(); }, { passive: false });
-document.addEventListener('touchstart', () => ac(), { once: true });
-document.addEventListener('click', () => ac(), { once: true });
+/* الصوت في المتصفح بيتقفل لما التطبيق يروح في الخلفية، وبيفضل مقفول
+   لحد أول لمسة جديدة. عشان كده بنحاول نفتحه في كل لمسة، مش مرة واحدة بس. */
+let ringPending = null;
+
+function unlockAudio() {
+  const c = ac();
+  if (!c) return;
+  if (c.state !== 'running') { c.resume().catch(() => {}); }
+  if (ringPending && c.state === 'running') { const go = ringPending; ringPending = null; go(); }
+}
+['pointerdown', 'touchstart', 'click', 'keydown'].forEach(function (ev) {
+  document.addEventListener(ev, unlockAudio, { passive: true });
+});
+
+/* الزوم: لو المتصفح كبّر الصفحة لوحده (إعداد "فرض التكبير" في كروم) بنرجّعها */
+const VIEWPORT_LOCK = 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content';
+let zoomTries = 0, zoomTryAt = 0;
+
+function relockZoom() {
+  const m = document.querySelector('meta[name="viewport"]');
+  if (!m) return;
+  const now = Date.now();
+  if (now - zoomTryAt > 2000) zoomTries = 0;
+  if (zoomTries >= 3) return;
+  zoomTries++; zoomTryAt = now;
+  m.setAttribute('content', VIEWPORT_LOCK + ' ');
+  setTimeout(function () { m.setAttribute('content', VIEWPORT_LOCK); }, 60);
+}
+
+(function watchZoom() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  let t = null;
+  const check = function () {
+    if (t) return;
+    t = setTimeout(function () { t = null; if (vv.scale > 1.02) relockZoom(); }, 150);
+  };
+  vv.addEventListener('resize', check);
+  vv.addEventListener('scroll', check);
+  if (vv.scale > 1.02) relockZoom();
+})();
 
 function beep() {
   try {
@@ -1038,7 +1078,7 @@ let pc = null, localStream = null;
 let callState = 'idle';            // idle | outgoing | incoming | active
 let callPeer = '';
 let pendingOffer = null;
-let callStartTs = 0, callTick = null;
+let callStartTs = 0, callTick = null, callWatch = null, callErr = '';
 let ringTimer = null, ringCtx = null;
 let muted = false;
 
@@ -1057,30 +1097,45 @@ function handleSignal(m) {
 }
 
 /* ---------- الرن ---------- */
+let ringActive = false;
+
 function startRing() {
   stopRing();
-  try {
-    const ctx = ac();
-    if (!ctx) return;
-    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) {}
-    const one = () => {
-      const t = ctx.currentTime;
-      [0, 0.5].forEach(off => {
-        const o = ctx.createOscillator(), g = ctx.createGain();
-        o.type = 'sine'; o.frequency.value = off ? 660 : 520;
-        o.connect(g); g.connect(ctx.destination);
-        g.gain.setValueAtTime(0.0001, t + off);
-        g.gain.exponentialRampToValueAtTime(0.16, t + off + 0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.42);
-        o.start(t + off); o.stop(t + off + 0.45);
-      });
-    };
+  ringActive = true;
+  try { if (navigator.vibrate) navigator.vibrate([500, 300, 500, 300, 500]); } catch (e) {}
+
+  const ctx = ac();
+  if (!ctx) return;
+  const one = () => {
+    if (!ringActive) return;
+    const t = ctx.currentTime;
+    [0, 0.5].forEach(off => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = off ? 660 : 520;
+      o.connect(g); g.connect(ctx.destination);
+      g.gain.setValueAtTime(0.0001, t + off);
+      g.gain.exponentialRampToValueAtTime(0.16, t + off + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + off + 0.42);
+      o.start(t + off); o.stop(t + off + 0.45);
+    });
+  };
+  const begin = () => {
+    ringPending = null;
+    if (!ringActive || ringTimer) return;
     one();
     ringTimer = setInterval(one, 2000);
-  } catch (e) {}
-  try { if (navigator.vibrate) navigator.vibrate([500, 300, 500, 300, 500]); } catch (e) {}
+  };
+
+  if (ctx.state === 'running') { begin(); return; }
+
+  /* الصوت لسه مقفول. resume من غير لمسة مش بيفتحه، فبنستنى أول لمسة (unlockAudio). */
+  ringPending = begin;
+  try { ctx.resume().then(begin).catch(() => {}); } catch (e) {}
 }
+
 function stopRing() {
+  ringActive = false;
+  ringPending = null;
   if (ringTimer) { clearInterval(ringTimer); ringTimer = null; }
   try { if (navigator.vibrate) navigator.vibrate(0); } catch (e) {}
 }
@@ -1113,7 +1168,11 @@ function callUI(mode) {
   } else if (mode === 'outgoing') {
     st.textContent = 'بيرن…';
     bt.innerHTML = '<button class="callBtn no" onclick="endCall()" title="اقفل">' + ICON_DOWN + '</button>';
+  } else if (mode === 'error') {
+    st.textContent = callErr || 'المكالمة مش شغالة';
+    bt.innerHTML = '<button class="callBtn no" onclick="cleanupCall()" title="اقفل">' + ICON_DOWN + '</button>';
   } else {
+    st.textContent = 'بيوصل…';
     bt.innerHTML =
       '<button class="callBtn mute' + (muted ? ' on' : '') + '" id="muteBtn" onclick="toggleMute()" title="المايك">' +
       (muted ? ICON_MICOFF : ICON_MIC) + '</button>' +
@@ -1129,7 +1188,23 @@ function startTimer() {
     const mm = String(Math.floor(s / 60)).padStart(2, '0');
     const ss = String(s % 60).padStart(2, '0');
     const st = document.getElementById('callStatus');
-    if (st && callState === 'active') st.textContent = mm + ':' + ss;
+    if (st && callState === 'active' && pc && pc.connectionState === 'connected') st.textContent = mm + ':' + ss;
+  }, 1000);
+  startWatch();
+}
+
+/* لو الصوت مش وصل خلال 15 ثانية يبقى الشبكة قافلة الاتصال — بنقولها بدل ما نعدّ
+   ثواني وهمية على شاشة ساكتة. قبل كده كان بيقعد "متصل" للأبد من غير صوت. */
+function startWatch() {
+  if (callWatch) clearInterval(callWatch);
+  callWatch = setInterval(() => {
+    if (callState !== 'active' || !pc) { clearInterval(callWatch); callWatch = null; return; }
+    if (pc.connectionState === 'connected') { clearInterval(callWatch); callWatch = null; return; }
+    if (Date.now() - callStartTs > 15000) {
+      clearInterval(callWatch); callWatch = null;
+      sig({ call: 'end' });
+      callFail('مفيش صوت واصل. الشبكة اللي انتوا عليها قافلة المكالمة. جرّبوا واي فاي.');
+    }
   }, 1000);
 }
 
@@ -1148,17 +1223,33 @@ async function buildPC() {
   pc.ontrack = e => {
     const a = document.getElementById('remoteAudio');
     a.srcObject = e.streams[0];
-    a.play().catch(() => {});
+    a.play().catch(() => {
+      const st = document.getElementById('callStatus');
+      if (st && callState === 'active') st.textContent = 'دوس على الشاشة عشان تسمع';
+    });
   };
   pc.onconnectionstatechange = () => {
     if (!pc) return;
-    if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-      if (callState === 'active') { endCall(); }
+    const st = pc.connectionState;
+    if (st === 'failed') {
+      if (callState === 'active' || callState === 'outgoing') {
+        sig({ call: 'end' });
+        callFail('الاتصال فصل. الشبكة مش مسموحة للمكالمة.');
+      }
+    } else if (st === 'disconnected') {
+      /* الانقطاع اللحظي بيحصل كتير على الموبايل (تبديل واي فاي/داتا)، فبنستنى شوية */
+      setTimeout(() => {
+        if (pc && pc.connectionState !== 'connected' && callState === 'active') {
+          sig({ call: 'end' });
+          callFail('الاتصال فصل.');
+        }
+      }, 6000);
     }
   };
 }
 
 async function startCall() {
+  if (callState === 'error') cleanupCall();
   if (callState !== 'idle') return;
   if (!connected) { alert('مش متصل بالسيرفر. استنى ثانية وجرّب تاني.'); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1175,12 +1266,15 @@ async function startCall() {
     await pc.setLocalDescription(offer);
     sig({ call: 'offer', sdp: { type: 'offer', sdp: pc.localDescription.sdp } });
   } catch (e) {
-    alert('مش قادر أفتح المايك. لازم الصفحة تكون على https وتسمح بالمايك.');
-    cleanupCall();
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError');
+    callFail(denied
+      ? 'التطبيق مش مسموح له بالمايك. افتح اللينك في كروم واسمح بالمايك.'
+      : 'مش قادر أفتح المايك. لازم الصفحة تكون على https وتسمح بالمايك.');
   }
 }
 
 async function onOffer(m) {
+  if (callState === 'error') cleanupCall();
   if (callState !== 'idle') { sig({ call: 'busy' }); return; }
   pendingOffer = m.sdp;
   callPeer = m.n || 'الطرف التاني';
@@ -1195,6 +1289,7 @@ async function acceptCall() {
   try {
     await buildPC();
     await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer));
+    await flushIce();
     const ans = await pc.createAnswer();
     await pc.setLocalDescription(ans);
     sig({ call: 'answer', sdp: { type: 'answer', sdp: pc.localDescription.sdp } });
@@ -1202,9 +1297,11 @@ async function acceptCall() {
     callUI('active');
     startTimer();
   } catch (e) {
-    alert('مش قادر أرد على المكالمة. جرّب تاني.');
     sig({ call: 'end' });
-    cleanupCall();
+    const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError');
+    callFail(denied
+      ? 'مش قادر أرد: المايك مش مسموح للتطبيق. افتح اللينك في كروم.'
+      : 'مش قادر أرد على المكالمة. جرّب تاني.');
   }
 }
 
@@ -1212,15 +1309,30 @@ async function onAnswer(m) {
   if (!pc || callState !== 'outgoing') return;
   try {
     await pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
+    await flushIce();
     callState = 'active';
     callUI('active');
     startTimer();
   } catch (e) {}
 }
 
+/* اللي بيستقبل المكالمة مش بيعمل الاتصال غير لما يدوس "رد"، وكل الـ ICE
+   اللي بيوصل قبل كده كان بيترمي على الأرض. بنحتفظ بيهم لحد ما يبقى فيه مكان. */
+let iceQueue = [], remoteReady = false;
+
 async function onIce(m) {
-  if (!pc || !m.ice) return;
+  if (!m || !m.ice) return;
+  if (!pc || !remoteReady) { iceQueue.push(m.ice); return; }
   try { await pc.addIceCandidate(new RTCIceCandidate(m.ice)); } catch (e) {}
+}
+
+async function flushIce() {
+  remoteReady = true;
+  const q = iceQueue; iceQueue = [];
+  if (!pc) return;
+  for (let i = 0; i < q.length; i++) {
+    try { await pc.addIceCandidate(new RTCIceCandidate(q[i])); } catch (e) {}
+  }
 }
 
 function onBusy() {
@@ -1249,9 +1361,34 @@ function toggleMute() {
   callUI(callState === 'active' ? 'active' : callState);
 }
 
+/* فشل المكالمة: بنسيب الشاشة ظاهرة بقى فيها السبب، بدل ما تختفي في نص ثانية */
+function callFail(msg) {
+  callErr = msg;
+  stopRing();
+  if (callTick) { clearInterval(callTick); callTick = null; }
+  if (callWatch) { clearInterval(callWatch); callWatch = null; }
+  if (pc) { try { pc.close(); } catch (e) {} pc = null; }
+  if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
+  const ra = document.getElementById('remoteAudio');
+  if (ra) ra.srcObject = null;
+  iceQueue = []; remoteReady = false;
+  muted = false;
+  pendingOffer = null;
+  callState = 'error';
+  callUI('error');
+}
+
+function resumeCallAudio() {
+  unlockAudio();
+  const a = document.getElementById('remoteAudio');
+  if (a && a.srcObject && a.paused) a.play().catch(() => {});
+}
+
 function cleanupCall() {
   stopRing();
   if (callTick) { clearInterval(callTick); callTick = null; }
+  if (callWatch) { clearInterval(callWatch); callWatch = null; }
+  iceQueue = []; remoteReady = false;
   if (pc) { try { pc.close(); } catch (e) {} pc = null; }
   if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
   const a = document.getElementById('remoteAudio');
