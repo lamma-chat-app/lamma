@@ -189,6 +189,32 @@
   .callBtn.no { background: #f15c6d; }
   .callBtn.mute { background: #2a3942; }
   .callBtn.mute.on { background: #ffa03c; color: #0b141a; }
+  .callBtn.vid { background: #2a3942; }
+  .callBtn.vid.on { background: #00a884; }
+
+  /* الفيديو: طبقة الكاميرا البعيدة بتغطي الشاشة، والصورة بتاعتك صغيرة فوق */
+  #callScreen { overflow: hidden; }
+  .vidLayer { position: absolute; inset: 0; display: none; background: #000; z-index: 1; }
+  #callScreen.video .vidLayer { display: block; }
+  #remoteVideo { position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; background: #000; }
+  #selfVideo { position: absolute; left: 12px; bottom: 104px; width: 96px; height: 132px;
+    object-fit: cover; border-radius: 12px; border: 2px solid rgba(255,255,255,.45);
+    background: #111b21; z-index: 3; box-shadow: 0 6px 18px rgba(0,0,0,.5);
+    transform: scaleX(-1); }
+  #selfVideo.hidden { display: none !important; }
+  #callScreen.video { justify-content: flex-start; padding-top: 18px; }
+  #callScreen.video .callAv { display: none; }
+  #callScreen.video .callBtns { position: absolute; left: 0; right: 0; bottom: 26px;
+    justify-content: center; margin-top: 0; z-index: 5; }
+  #callScreen .callName, #callScreen .callStatus, #callScreen .callNote {
+    position: relative; z-index: 4; }
+  #callScreen.video .callName { color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.85); }
+  #callScreen.video .callStatus { color: #d8dee2; text-shadow: 0 1px 6px rgba(0,0,0,.85); }
+  .callNote { max-width: 320px; margin: 0 18px; padding: 9px 12px; border-radius: 10px;
+    background: rgba(241,92,109,.16); border: 1px solid rgba(241,92,109,.5); color: #ffd9dd;
+    font-size: 12.5px; line-height: 1.7; text-align: center; }
+  .callNote.hidden { display: none !important; }
   #installBar { position: fixed; left: 10px; right: 10px; bottom: 74px; z-index: 60;
     background: #1f2c34; border: 1px solid #2a3942; border-radius: 14px; padding: 10px 12px;
     display: flex; align-items: center; gap: 10px; box-shadow: 0 10px 26px rgba(0,0,0,.5); }
@@ -238,6 +264,7 @@
       <span id="status">بيدور…</span>
     </div>
     <button class="gear" id="callTop" onclick="startCall()" title="اتصل" style="display:flex;align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-2.3 2.3z"/></svg></button>
+    <button class="gear" id="callVideoTop" onclick="startVideoCall()" title="مكالمة فيديو" style="display:flex;align-items:center"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.2h9.1a2 2 0 0 1 2 2v1.5l4.2-2.4a.9.9 0 0 1 1.4.8v7.8a.9.9 0 0 1-1.4.8l-4.2-2.4v1.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.2a2 2 0 0 1 2-2z"/></svg></button>
     <button class="gear" onclick="toggleSettings()">⚙</button>
   </div>
 
@@ -296,9 +323,12 @@
   </div>
 
   <div id="callScreen" class="hidden" onclick="resumeCallAudio()">
+    <div class="vidLayer"><video id="remoteVideo" autoplay playsinline></video></div>
+    <video id="selfVideo" class="hidden" autoplay playsinline muted></video>
     <div class="callAv" id="callAv">?</div>
     <div class="callName" id="callName">—</div>
     <div class="callStatus" id="callStatus">—</div>
+    <div class="callNote hidden" id="callNote"></div>
     <div class="callBtns" id="callBtns"></div>
   </div>
   <audio id="remoteAudio" autoplay playsinline></audio>
@@ -1060,7 +1090,7 @@ function logout() {
   document.getElementById('login').classList.remove('hidden');
   document.getElementById('settings').classList.add('hidden');
   document.getElementById('nameIn').value = '';
-  document.getElementById('passIn').value = '';
+  const pi = document.getElementById('passIn'); if (pi) pi.value = '';
   renderRooms();
 }
 
@@ -1085,6 +1115,13 @@ let pendingOffer = null;
 let callStartTs = 0, callTick = null, callWatch = null, callErr = '';
 let ringTimer = null, ringCtx = null;
 let muted = false;
+/* الفيديو: callVideo = كاميرتنا شغالة، remoteVideoOn = الطرف التاني باعت فيديو،
+   pendingVideo = المكالمة الجاية فيديو (بنجهز الكاميرا وقت الرد) */
+let callVideo = false, remoteVideoOn = false, pendingVideo = false;
+let noteTimer = null, noteRemote = false;
+/* لو الاتنين دوسوا كاميرا في نفس اللحظة: المتصل بيفرض عرضه، والمستقبل بيسحب عرضه
+   ويرد على عرض المتصل — كده الطرفين بيوصلوا لنفس الاتفاق. */
+let polite = false;
 
 function sig(obj) {
   if (!connected) return;
@@ -1096,6 +1133,8 @@ function handleSignal(m) {
   if (m.call === 'offer')  return onOffer(m);
   if (m.call === 'answer') return onAnswer(m);
   if (m.call === 'ice')    return onIce(m);
+  if (m.call === 'reneg')  return onRenegOffer(m);   /* تشغيل/قفل الكاميرا في نص المكالمة */
+  if (m.call === 'reans')  return onRenegAnswer(m);
   if (m.call === 'end')    return remoteEnd();
   if (m.call === 'busy')   return onBusy();
 }
@@ -1148,6 +1187,8 @@ function stopRing() {
 const ICON_UP = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-2.3 2.3z"/></svg>';
 const ICON_DOWN = '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" style="transform:rotate(135deg)"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-2.3 2.3z"/></svg>';
 const ICON_MIC = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/><path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>';
+const ICON_CAM = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.2h9.1a2 2 0 0 1 2 2v1.5l4.2-2.4a.9.9 0 0 1 1.4.8v7.8a.9.9 0 0 1-1.4.8l-4.2-2.4v1.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.2a2 2 0 0 1 2-2z"/></svg>';
+const ICON_CAMOFF = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.2h9.1a2 2 0 0 1 2 2v1.5l4.2-2.4a.9.9 0 0 1 1.4.8v7.8a.9.9 0 0 1-1.4.8l-4.2-2.4v1.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.2a2 2 0 0 1 2-2z" opacity="0.45"/><path d="M3.4 3.4l17.2 17.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const ICON_MICOFF = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z" opacity="0.45"/><path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" opacity="0.45"/><path d="M4 3.2l16.8 16.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
 function callUI(mode) {
@@ -1157,7 +1198,7 @@ function callUI(mode) {
   const st = document.getElementById('callStatus');
   const bt = document.getElementById('callBtns');
 
-  if (mode === 'hide') { scr.classList.add('hidden'); return; }
+  if (mode === 'hide') { scr.classList.add('hidden'); applyVideoLayout(); return; }
 
   scr.classList.remove('hidden');
   av.textContent = (callPeer || '?').trim()[0] || '?';
@@ -1165,12 +1206,12 @@ function callUI(mode) {
   bt.innerHTML = '';
 
   if (mode === 'incoming') {
-    st.textContent = 'بيكلمك…';
+    st.textContent = pendingVideo ? 'مكالمة فيديو — بيكلمك…' : 'بيكلمك…';
     bt.innerHTML =
       '<button class="callBtn no" onclick="rejectCall()" title="ارفض">' + ICON_DOWN + '</button>' +
       '<button class="callBtn ok" onclick="acceptCall()" title="رد">' + ICON_UP + '</button>';
   } else if (mode === 'outgoing') {
-    st.textContent = 'بيرن…';
+    st.textContent = callVideo ? 'مكالمة فيديو — بيرن…' : 'بيرن…';
     bt.innerHTML = '<button class="callBtn no" onclick="endCall()" title="اقفل">' + ICON_DOWN + '</button>';
   } else if (mode === 'error') {
     st.textContent = callErr || 'المكالمة مش شغالة';
@@ -1180,8 +1221,43 @@ function callUI(mode) {
     bt.innerHTML =
       '<button class="callBtn mute' + (muted ? ' on' : '') + '" id="muteBtn" onclick="toggleMute()" title="المايك">' +
       (muted ? ICON_MICOFF : ICON_MIC) + '</button>' +
+      '<button class="callBtn vid' + (callVideo ? ' on' : '') + '" id="vidBtn" onclick="toggleVideo()" title="' +
+      (callVideo ? 'اقفل الكاميرا' : 'شغّل الكاميرا') + '">' + (callVideo ? ICON_CAMOFF : ICON_CAM) + '</button>' +
       '<button class="callBtn no" onclick="endCall()" title="اقفل">' + ICON_DOWN + '</button>';
   }
+  applyVideoLayout();
+}
+
+/* ---------- شكل شاشة المكالمة في وضع الفيديو ---------- */
+function applyVideoLayout() {
+  const scr = document.getElementById('callScreen');
+  if (!scr) return;
+  const live = (callState === 'active' || callState === 'outgoing');
+  scr.classList.toggle('video', !!(live && (callVideo || remoteVideoOn)));
+  const sv = document.getElementById('selfVideo');
+  if (sv) sv.classList.toggle('hidden', !(live && callVideo));
+  const rv = document.getElementById('remoteVideo');
+  if (rv && !remoteVideoOn) rv.srcObject = null;
+}
+
+/* ---------- رسالة على شاشة المكالمة (مش بتلمس التايمر) ---------- */
+function showNote(msg, isRemote) {
+  const n = document.getElementById('callNote');
+  if (!n) return;
+  noteRemote = !!isRemote;
+  n.textContent = msg || '';
+  n.classList.toggle('hidden', !msg);
+  if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
+  if (msg) noteTimer = setTimeout(() => {
+    n.classList.add('hidden'); noteTimer = null;
+  }, 9000);
+}
+
+function clearNote() {
+  noteRemote = false;
+  if (noteTimer) { clearTimeout(noteTimer); noteTimer = null; }
+  const n = document.getElementById('callNote');
+  if (n) { n.textContent = ''; n.classList.add('hidden'); }
 }
 
 function startTimer() {
@@ -1213,10 +1289,45 @@ function startWatch() {
 }
 
 /* ---------- بناء الاتصال ---------- */
-async function buildPC() {
-  localStream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-  });
+const AUDIO_C = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+const VIDEO_C = { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 24 } };
+
+/* الكاميرا لو اترفضت أو مش موجودة، بنقول السبب بالعربي ونكمّل صوت عادي */
+function camErrMsg(e) {
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError')
+    return 'الكاميرا مش مسموحة للتطبيق. المكالمة الصوتية شغالة عادي.';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError')
+    return 'مفيش كاميرا على الجهاز ده. المكالمة الصوتية شغالة عادي.';
+  if (n === 'NotReadableError' || n === 'TrackStartError')
+    return 'الكاميرا مشغولة في تطبيق تاني. المكالمة الصوتية شغالة عادي.';
+  return 'مش قادر أشغّل الكاميرا. المكالمة الصوتية شغالة عادي.';
+}
+
+async function getLocalMedia(wantVideo) {
+  if (wantVideo) {
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_C, video: VIDEO_C });
+      if (st.getVideoTracks().length) return { stream: st, video: true, camErr: '' };
+      st.getTracks().forEach(t => t.stop());
+    } catch (e) {
+      /* الكاميرا هي اللي فشلت — بنجيب الصوت لوحده بدل ما نضيّع المكالمة */
+      const st = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_C });
+      return { stream: st, video: false, camErr: camErrMsg(e) };
+    }
+  }
+  return { stream: await navigator.mediaDevices.getUserMedia({ audio: AUDIO_C }),
+           video: false, camErr: '' };
+}
+
+async function buildPC(wantVideo) {
+  const got = await getLocalMedia(!!wantVideo);
+  localStream = got.stream;
+  callVideo = got.video;
+  if (callVideo) {
+    const sv = document.getElementById('selfVideo');
+    if (sv) { try { sv.srcObject = localStream; sv.play().catch(() => {}); } catch (e) {} }
+  }
   pc = new RTCPeerConnection(ICE_CFG);
   localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
 
@@ -1225,8 +1336,20 @@ async function buildPC() {
       sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex } });
   };
   pc.ontrack = e => {
+    if (e.track.kind === 'video') {
+      /* الفيديو في عنصر لوحده (من غير صوت) عشان الصوت ميشتغلش مرتين */
+      const rv = document.getElementById('remoteVideo');
+      if (rv) {
+        try { rv.srcObject = new MediaStream([e.track]); } catch (err) { rv.srcObject = e.streams[0]; }
+        rv.play().catch(() => {});
+      }
+      remoteVideoOn = true;
+      if (noteRemote) clearNote();      /* وصل فيديو الطرف التاني — نشيل ملاحظة "مش شغال كاميرا" */
+      applyVideoLayout();
+      return;
+    }
     const a = document.getElementById('remoteAudio');
-    a.srcObject = e.streams[0];
+    a.srcObject = e.streams[0] || new MediaStream([e.track]);
     a.play().catch(() => {
       const st = document.getElementById('callStatus');
       if (st && callState === 'active') st.textContent = 'دوس على الشاشة عشان تسمع';
@@ -1250,9 +1373,12 @@ async function buildPC() {
       }, 6000);
     }
   };
+  applyVideoLayout();
+  if (got.camErr) showNote(got.camErr);
+  return got;
 }
 
-async function startCall() {
+async function startCall(withVideo) {
   if (callState === 'error') cleanupCall();
   if (callState !== 'idle') return;
   if (!connected) { alert('مش متصل بالسيرفر. استنى ثانية وجرّب تاني.'); return; }
@@ -1261,14 +1387,18 @@ async function startCall() {
     return;
   }
   callPeer = loadSettings().contact || 'الطرف التاني';
+  callVideo = false; remoteVideoOn = false; pendingVideo = false; polite = false;
   callState = 'outgoing';
   callUI('outgoing');
 
   try {
-    await buildPC();
-    const offer = await pc.createOffer({ offerToReceiveAudio: true });
+    await buildPC(!!withVideo);
+    callUI('outgoing');
+    const offer = await pc.createOffer(callVideo
+      ? { offerToReceiveAudio: true, offerToReceiveVideo: true }
+      : { offerToReceiveAudio: true });
     await pc.setLocalDescription(offer);
-    sig({ call: 'offer', sdp: { type: 'offer', sdp: pc.localDescription.sdp } });
+    sig({ call: 'offer', vid: callVideo, sdp: { type: 'offer', sdp: pc.localDescription.sdp } });
   } catch (e) {
     const denied = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError' || e.name === 'NotFoundError');
     callFail(denied
@@ -1277,10 +1407,14 @@ async function startCall() {
   }
 }
 
+/* زر الكاميرا في الشريط العلوي = مكالمة فيديو من الأول */
+function startVideoCall() { return startCall(true); }
+
 async function onOffer(m) {
   if (callState === 'error') cleanupCall();
   if (callState !== 'idle') { sig({ call: 'busy' }); return; }
   pendingOffer = m.sdp;
+  pendingVideo = !!m.vid;          /* اللي بيتصل طالب فيديو — بنجهز الكاميرا وقت الرد */
   callPeer = m.n || 'الطرف التاني';
   callState = 'incoming';
   callUI('incoming');
@@ -1290,13 +1424,14 @@ async function onOffer(m) {
 async function acceptCall() {
   if (callState !== 'incoming' || !pendingOffer) return;
   stopRing();
+  polite = true;
   try {
-    await buildPC();
+    await buildPC(pendingVideo);
     await pc.setRemoteDescription(new RTCSessionDescription(pendingOffer));
     await flushIce();
     const ans = await pc.createAnswer();
     await pc.setLocalDescription(ans);
-    sig({ call: 'answer', sdp: { type: 'answer', sdp: pc.localDescription.sdp } });
+    sig({ call: 'answer', vid: callVideo, sdp: { type: 'answer', sdp: pc.localDescription.sdp } });
     callState = 'active';
     callUI('active');
     startTimer();
@@ -1314,9 +1449,11 @@ async function onAnswer(m) {
   try {
     await pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
     await flushIce();
+    remoteVideoOn = !!m.vid;
     callState = 'active';
     callUI('active');
     startTimer();
+    if (callVideo && !m.vid) showNote('الطرف التاني مش شغال كاميرا. الصوت شغال عادي.', true);
   } catch (e) {}
 }
 
@@ -1365,18 +1502,108 @@ function toggleMute() {
   callUI(callState === 'active' ? 'active' : callState);
 }
 
+/* ---------- الفيديو في نص المكالمة ---------- */
+function toggleVideo() {
+  if (callState !== 'active' || !pc) return;
+  if (callVideo) turnVideoOff(); else turnVideoOn();
+}
+
+async function turnVideoOn() {
+  if (!pc || callState !== 'active' || callVideo) return;
+  let vs = null;
+  try {
+    vs = await navigator.mediaDevices.getUserMedia({ video: VIDEO_C });
+  } catch (e) {
+    /* الكاميرا رفضت أو مش موجودة: بنقولها ونكمّل صوت، المكالمة مش بتقف */
+    showNote(camErrMsg(e));
+    return;
+  }
+  const vt = vs.getVideoTracks()[0];
+  if (!vt) { showNote('مش قادر أشغّل الكاميرا. المكالمة الصوتية شغالة عادي.'); return; }
+  if (!pc || callState !== 'active') { vs.getTracks().forEach(t => t.stop()); return; }
+
+  if (!localStream) localStream = new MediaStream();
+  localStream.addTrack(vt);
+  try { pc.addTrack(vt, localStream); } catch (e) {}
+  callVideo = true;
+  const sv = document.getElementById('selfVideo');
+  if (sv) { try { sv.srcObject = localStream; sv.play().catch(() => {}); } catch (e) {} }
+  clearNote();
+  callUI('active');
+  await renegotiate(true);
+}
+
+async function turnVideoOff() {
+  if (!pc) return;
+  try {
+    pc.getSenders().forEach(s => { if (s.track && s.track.kind === 'video') pc.removeTrack(s); });
+  } catch (e) {}
+  if (localStream) {
+    localStream.getVideoTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+    localStream.getVideoTracks().forEach(t => { try { localStream.removeTrack(t); } catch (e) {} });
+  }
+  const sv = document.getElementById('selfVideo');
+  if (sv) sv.srcObject = null;
+  callVideo = false;
+  callUI('active');
+  await renegotiate(false);
+}
+
+/* إعادة الاتفاق: بنبعت عرض جديد على نفس رسايل الإشارة، والطرف التاني بيرد */
+async function renegotiate(vid) {
+  if (!pc || callState !== 'active') return;
+  try {
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    sig({ call: 'reneg', vid: !!vid, sdp: { type: 'offer', sdp: pc.localDescription.sdp } });
+  } catch (e) {}
+}
+
+async function onRenegOffer(m) {
+  if (!pc || !m || !m.sdp || callState !== 'active') return;
+  try {
+    if (pc.signalingState === 'have-local-offer') {
+      if (!polite) return;   /* عرضنا هو اللي بيمشي — عرضهم بيتجاهل */
+      try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { return; }
+    }
+    await pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
+    remoteVideoOn = !!m.vid;
+    applyVideoLayout();
+    const ans = await pc.createAnswer();
+    await pc.setLocalDescription(ans);
+    sig({ call: 'reans', vid: callVideo, sdp: { type: 'answer', sdp: pc.localDescription.sdp } });
+  } catch (e) {}
+}
+
+async function onRenegAnswer(m) {
+  if (!pc || !m || !m.sdp) return;
+  if (pc.signalingState !== 'have-local-offer') return;   /* عرض قديم اتسحب */
+  try {
+    await pc.setRemoteDescription(new RTCSessionDescription(m.sdp));
+    remoteVideoOn = !!m.vid;
+    applyVideoLayout();
+    if (callVideo && !m.vid) showNote('الطرف التاني مش شغال كاميرا. الصوت شغال عادي.', true);
+  } catch (e) {}
+}
+
 /* فشل المكالمة: بنسيب الشاشة ظاهرة بقى فيها السبب، بدل ما تختفي في نص ثانية */
 function callFail(msg) {
   callErr = msg;
   stopRing();
+  clearNote();
   if (callTick) { clearInterval(callTick); callTick = null; }
   if (callWatch) { clearInterval(callWatch); callWatch = null; }
   if (pc) { try { pc.close(); } catch (e) {} pc = null; }
   if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
   const ra = document.getElementById('remoteAudio');
   if (ra) ra.srcObject = null;
+  const rv = document.getElementById('remoteVideo');
+  if (rv) rv.srcObject = null;
+  const sv = document.getElementById('selfVideo');
+  if (sv) sv.srcObject = null;
   iceQueue = []; remoteReady = false;
   muted = false;
+  callVideo = false; remoteVideoOn = false; pendingVideo = false; polite = false;
   pendingOffer = null;
   callState = 'error';
   callUI('error');
@@ -1390,6 +1617,7 @@ function resumeCallAudio() {
 
 function cleanupCall() {
   stopRing();
+  clearNote();
   if (callTick) { clearInterval(callTick); callTick = null; }
   if (callWatch) { clearInterval(callWatch); callWatch = null; }
   iceQueue = []; remoteReady = false;
@@ -1397,7 +1625,12 @@ function cleanupCall() {
   if (localStream) { localStream.getTracks().forEach(t => t.stop()); localStream = null; }
   const a = document.getElementById('remoteAudio');
   if (a) a.srcObject = null;
+  const rv = document.getElementById('remoteVideo');
+  if (rv) rv.srcObject = null;
+  const sv = document.getElementById('selfVideo');
+  if (sv) sv.srcObject = null;
   muted = false;
+  callVideo = false; remoteVideoOn = false; pendingVideo = false; polite = false;
   pendingOffer = null;
   callState = 'idle';
   callUI('hide');
