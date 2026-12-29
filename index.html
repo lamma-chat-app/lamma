@@ -403,6 +403,8 @@
       <b id="dmName">—</b>
       <span id="dmStatus">—</span>
     </div>
+    <button class="gear" id="dmCallTop" onclick="startCall()" title="اتصل" style="display:flex;align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-2.3 2.3z"/></svg></button>
+    <button class="gear" id="dmCallVideoTop" onclick="startVideoCall()" title="مكالمة فيديو" style="display:flex;align-items:center"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.2h9.1a2 2 0 0 1 2 2v1.5l4.2-2.4a.9.9 0 0 1 1.4.8v7.8a.9.9 0 0 1-1.4.8l-4.2-2.4v1.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.2a2 2 0 0 1 2-2z"/></svg></button>
     <button class="gear" onclick="openMembers()" title="الأعضاء" style="display:flex;align-items:center">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.5.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.5 19.5c0-2.9 2.9-5 6.5-5s6.5 2.1 6.5 5v.5h-13v-.5zm14.2-3.6c2.6.3 4.3 1.9 4.3 4.1v.5h-4.2c0-1.9-.6-3.4-1.6-4.4.5-.1 1-.2 1.5-.2z"/></svg>
     </button>
@@ -1549,14 +1551,34 @@ let noteTimer = null, noteRemote = false;
    ويرد على عرض المتصل — كده الطرفين بيوصلوا لنفس الاتفاق. */
 let polite = false;
 
-function sig(obj) {
-  if (!connected) return;
-  const payload = Object.assign({ n: myName, cid: MY_ID, pid: PID, ts: Date.now() }, obj);
-  client.publish('simochat/' + room, JSON.stringify(payload));
+/* المكالمة في الغرفة بتتكلم على موضوع الغرفة، والمكالمة الخاصة بتتكلم
+   على موضوع الخاص بتاع الاتنين بس — فاللي بره المكالمة مش بيرن ولا بيعرف. */
+let callCtx = 'room';      // room | dm
+let callDmPeer = null;     // PID بتاع الشخص في المكالمة الخاصة
+
+function callTopic() {
+  return (callCtx === 'dm' && callDmPeer) ? dmTopicOf(callDmPeer) : ('simochat/' + room);
 }
 
-function handleSignal(m) {
-  if (m.call === 'offer')  return onOffer(m);
+function sigRaw(topic, obj) {
+  if (!connected) return;
+  const payload = Object.assign({ n: myName, cid: MY_ID, pid: PID, ts: Date.now() }, obj);
+  try { client.publish(topic, JSON.stringify(payload)); } catch (e) {}
+}
+
+function sig(obj) { sigRaw(callTopic(), obj); }
+
+/* dmPid = الشخص اللي جاية منه الإشارة لو جت على موضوع خاص، وnull لو جت من الغرفة */
+function handleSignal(m, dmPid) {
+  if (dmPid) {
+    if (m.call === 'offer') { onOffer(m, dmPid); return; }
+    /* باقي إشارات مكالمة خاصة: بناخدها بس لو احنا فعلاً في مكالمة خاصة مع الشخص ده */
+    if (!(callState !== 'idle' && callCtx === 'dm' && callDmPeer === dmPid)) return;
+  } else {
+    if (m.call === 'offer') { onOffer(m, null); return; }
+    /* واحنا في مكالمة خاصة، إشارات مكالمة الغرفة متلمسش المكالمة الشغالة */
+    if (callState !== 'idle' && callCtx === 'dm') return;
+  }
   if (m.call === 'answer') return onAnswer(m);
   if (m.call === 'ice')    return onIce(m);
   if (m.call === 'reneg')  return onRenegOffer(m);   /* تشغيل/قفل الكاميرا في نص المكالمة */
@@ -1617,6 +1639,13 @@ const ICON_CAM = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentC
 const ICON_CAMOFF = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.2h9.1a2 2 0 0 1 2 2v1.5l4.2-2.4a.9.9 0 0 1 1.4.8v7.8a.9.9 0 0 1-1.4.8l-4.2-2.4v1.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.2a2 2 0 0 1 2-2z" opacity="0.45"/><path d="M3.4 3.4l17.2 17.2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 const ICON_MICOFF = '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z" opacity="0.45"/><path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z" opacity="0.45"/><path d="M4 3.2l16.8 16.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 
+/* نص المكالمة: مين بيكلم ومكالمة خاصة ولا مكالمة في الغرفة */
+function callKindText(video, incoming) {
+  const kind = (callCtx === 'dm') ? 'خاصة' : 'في الغرفة';
+  if (video) return 'مكالمة فيديو ' + kind + (incoming ? ' — بيكلمك…' : ' — بيرن…');
+  return 'مكالمة ' + kind + (incoming ? ' — بيكلمك…' : ' — بيرن…');
+}
+
 function callUI(mode) {
   const scr = document.getElementById('callScreen');
   const av = document.getElementById('callAv');
@@ -1632,12 +1661,12 @@ function callUI(mode) {
   bt.innerHTML = '';
 
   if (mode === 'incoming') {
-    st.textContent = pendingVideo ? 'مكالمة فيديو — بيكلمك…' : 'بيكلمك…';
+    st.textContent = callKindText(pendingVideo, true);
     bt.innerHTML =
       '<button class="callBtn no" onclick="rejectCall()" title="ارفض">' + ICON_DOWN + '</button>' +
       '<button class="callBtn ok" onclick="acceptCall()" title="رد">' + ICON_UP + '</button>';
   } else if (mode === 'outgoing') {
-    st.textContent = callVideo ? 'مكالمة فيديو — بيرن…' : 'بيرن…';
+    st.textContent = callKindText(callVideo, false);
     bt.innerHTML = '<button class="callBtn no" onclick="endCall()" title="اقفل">' + ICON_DOWN + '</button>';
   } else if (mode === 'error') {
     st.textContent = callErr || 'المكالمة مش شغالة';
@@ -1812,7 +1841,11 @@ async function startCall(withVideo) {
     alert('المتصفح ده مش بيدعم المكالمات. جرّب كروم.');
     return;
   }
-  callPeer = loadSettings().contact || 'الطرف التاني';
+  callCtx = (view === 'dm' && dmPeer) ? 'dm' : 'room';
+  callDmPeer = (callCtx === 'dm') ? dmPeer.pid : null;
+  callPeer = (callCtx === 'dm')
+    ? (dmPeer.name || 'الطرف التاني')
+    : (loadSettings().contact || 'الطرف التاني');
   callVideo = false; remoteVideoOn = false; pendingVideo = false; polite = false;
   callState = 'outgoing';
   callUI('outgoing');
@@ -1836,11 +1869,17 @@ async function startCall(withVideo) {
 /* زر الكاميرا في الشريط العلوي = مكالمة فيديو من الأول */
 function startVideoCall() { return startCall(true); }
 
-async function onOffer(m) {
+async function onOffer(m, dmPid) {
   if (callState === 'error') cleanupCall();
-  if (callState !== 'idle') { sig({ call: 'busy' }); return; }
+  if (callState !== 'idle') {
+    /* مشغول: بنرد "مشغول" على موضوع اللي بيتصل، والمكالمة الشغالة بتفضل زي ما هي */
+    sigRaw(dmPid ? dmTopicOf(dmPid) : ('simochat/' + room), { call: 'busy' });
+    return;
+  }
   pendingOffer = m.sdp;
   pendingVideo = !!m.vid;          /* اللي بيتصل طالب فيديو — بنجهز الكاميرا وقت الرد */
+  callCtx = dmPid ? 'dm' : 'room';
+  callDmPeer = dmPid || null;
   callPeer = m.n || 'الطرف التاني';
   callState = 'incoming';
   callUI('incoming');
@@ -2030,6 +2069,7 @@ function callFail(msg) {
   iceQueue = []; remoteReady = false;
   muted = false;
   callVideo = false; remoteVideoOn = false; pendingVideo = false; polite = false;
+  callCtx = 'room'; callDmPeer = null;
   pendingOffer = null;
   callState = 'error';
   callUI('error');
@@ -2057,6 +2097,7 @@ function cleanupCall() {
   if (sv) sv.srcObject = null;
   muted = false;
   callVideo = false; remoteVideoOn = false; pendingVideo = false; polite = false;
+  callCtx = 'room'; callDmPeer = null;
   pendingOffer = null;
   callState = 'idle';
   callUI('hide');
@@ -2325,6 +2366,9 @@ function renderChats() {
 function onDM(topic, m) {
   const peerPid = peerFromTopic(topic);
   if (!peerPid || peerPid === PID) return;
+
+  /* مكالمة خاصة: إشاراتها بتيجي على الموضوع ده — مش على موضوع الغرفة */
+  if (m.call) { handleSignal(m, peerPid); return; }
 
   if (m.q) { dmReplay(peerPid); return; }
 
