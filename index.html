@@ -677,21 +677,24 @@ function subscribeAllDMs() {
 function dmAskSync(pid) {
   if (!pid || !client || !connected) return;
   try {
-    client.publish(dmTopicOf(pid), JSON.stringify({ n: myName, pid: PID, cid: MY_ID, q: 1, ts: Date.now() }));
+    client.publish(dmTopicOf(pid), JSON.stringify({
+      n: myName, pid: PID, cid: MY_ID, q: 1, since: lastTsOf(dmMsgs(pid)), ts: Date.now()
+    }));
   } catch (e) {}
 }
 
-function dmReplay(pid) {
+function dmReplay(pid, since) {
   if (!pid || !client || !connected) return;
   const arr = dmMsgs(pid);
-  const cut = Date.now() - 6 * 3600 * 1000;
-  const recent = arr.filter(m => m && m.mid && (m.ts || 0) > cut).slice(-12);
+  const cut = Date.now() - SYNC_MAX_AGE;
+  since = since || 0;
+  const recent = arr.filter(m => m && m.mid && (m.ts || 0) > cut && (m.ts || 0) > since).slice(-20);
   recent.forEach(function (m) {
     const payload = { n: myName, pid: PID, cid: MY_ID, rep: 1, mid: m.mid, ts: m.ts,
                       t: m.text || '', time: m.time || '' };
     if (m.sticker) payload.st = m.sticker;
-    if (m.img && m.img.length < 20000) { payload.i = m.img; payload.im = m.im || 'image/jpeg'; }
-    if (m.audio && m.audio.length < 20000) { payload.a = m.audio; payload.mime = m.mime || 'audio/webm'; payload.dur = m.dur || 0; }
+    if (m.img && m.img.length < SYNC_MAX_MEDIA) { payload.i = m.img; payload.im = m.im || 'image/jpeg'; }
+    if (m.audio && m.audio.length < SYNC_MAX_MEDIA) { payload.a = m.audio; payload.mime = m.mime || 'audio/webm'; payload.dur = m.dur || 0; }
     try { client.publish(dmTopicOf(pid), JSON.stringify(payload)); } catch (e) {}
   });
 }
@@ -817,6 +820,7 @@ function connect() {
     subscribeAllDMs();
     sendHi();
     startPresence();
+    setTimeout(function () { askRoomSync(); }, 900);
     setTimeout(function () {
       dmIndex().forEach(e => { if (e && e.pid) dmAskSync(e.pid); });
     }, 1500);
@@ -858,6 +862,10 @@ function connect() {
       return;
     }
 
+    /* مزامنة اللي فات — مش رسايل جديدة، مفيش إشعار */
+    if (m.syncReq) { handleSyncReq(m); return; }
+    if (m.syncRep) { handleSyncRep(m); return; }
+
     if (m.pin !== undefined) { savePin(m.pin); noteMember(m); return; }
 
     if (m.call) { handleSignal(m); return; }
@@ -877,7 +885,7 @@ function connect() {
                 text: m.t || '', audio: m.a || null, mime: m.mime || 'audio/webm',
                 dur: m.dur || 0, sticker: m.st || null, img: m.i || null,
                 im: m.im || 'image/jpeg', time: m.time || '',
-                mid: m.mid || null, ts: m.ts || Date.now() });
+                mid: m.mid || null, ts: m.ts || Date.now(), pid: m.pid || null });
     saveMsgs(msgs);
     render();
 
@@ -973,7 +981,7 @@ function send() {
     cid: MY_ID, pid: PID, mid: mid, ts: Date.now() }));
 
   const msgs = loadMsgs();
-  msgs.push({ from: 'me', name: myName, text: text, time: time, mid: mid, ts: Date.now() });
+  msgs.push({ from: 'me', name: myName, text: text, time: time, mid: mid, ts: Date.now(), pid: PID });
   saveMsgs(msgs);
 
   input.value = '';
@@ -1019,7 +1027,7 @@ function pickImg(inp) {
 
       const msgs = loadMsgs();
       msgs.push({ from: 'me', name: myName, text: '', img: b64, im: 'image/jpeg',
-                  time: time, mid: mid, ts: Date.now() });
+                  time: time, mid: mid, ts: Date.now(), pid: PID });
       saveMsgs(msgs);
       render();
     };
@@ -1352,7 +1360,7 @@ function sendSticker(em) {
   client.publish('simochat/' + room, JSON.stringify({ n: myName, st: em, time: time,
     cid: MY_ID, pid: PID, mid: mid, ts: Date.now() }));
   const msgs = loadMsgs();
-  msgs.push({ from: 'me', name: myName, text: '', sticker: em, time: time, mid: mid, ts: Date.now() });
+  msgs.push({ from: 'me', name: myName, text: '', sticker: em, time: time, mid: mid, ts: Date.now(), pid: PID });
   saveMsgs(msgs);
   render();
 }
@@ -1512,7 +1520,7 @@ async function toggleRec(kind) {
 
         const msgs = loadMsgs();
         msgs.push({ from: 'me', name: myName, text: '', audio: b64,
-                    mime: 'audio/webm', dur: dur, time: time, mid: amid, ts: Date.now() });
+                    mime: 'audio/webm', dur: dur, time: time, mid: amid, ts: Date.now(), pid: PID });
         saveMsgs(msgs);
         render();
       };
@@ -2218,6 +2226,133 @@ if ('serviceWorker' in navigator) {
 paintBell();
 
 /* ============================================================
+   مزامنة اللي فات — من غير سيرفر
+   اللي داخل جديد بيسأل اللي موجودين في الغرفة: ابعتولي اللي فاتني.
+   اللي عنده رسايل أحدث من آخر رسالة عند اللي داخل بيبعتها له.
+   الدمج بالـ mid، فمفيش تكرار، والترتيب بالوقت.
+   ============================================================ */
+const SYNC_MAX_AGE = 24 * 3600 * 1000;   /* آخر يوم بس */
+const SYNC_MAX_MSGS = 30;                /* وأقصى ٣٠ رسالة للغرفة */
+const SYNC_MAX_MEDIA = 30000;            /* الصور والصوت الكبيرة مش بتعدي على السيرفر العام */
+const SYNC_BATCH_CHARS = 90000;          /* تقسيم على دفعات عشان الرسالة متبقاش ضخمة */
+
+function syncKey(o) {
+  if (!o) return '';
+  if (o.mid) return 'm:' + o.mid;
+  return 't:' + (o.ts || 0) + '|' + (o.name || '') + '|' + (o.text || '') + '|' +
+         (o.sticker || '') + '|' + ((o.audio || o.img) ? 'x' : '');
+}
+function sortByTs(arr) {
+  arr.sort(function (a, b) { return ((a && a.ts) || 0) - ((b && b.ts) || 0); });
+  return arr;
+}
+function lastTsOf(arr) {
+  let t = 0;
+  (arr || []).forEach(function (m) { if (m && (m.ts || 0) > t) t = m.ts || 0; });
+  return t;
+}
+
+/* اللي داخل جديد بيطلب من الغرفة */
+function askRoomSync() {
+  if (!client || !connected) return;
+  try {
+    client.publish('simochat/' + room, JSON.stringify({
+      n: myName, pid: PID, cid: MY_ID, syncReq: 1, since: lastTsOf(loadMsgs()), ts: Date.now()
+    }));
+  } catch (e) {}
+}
+
+let roomRepAt = 0;
+
+function syncPayloadOf(x) {
+  if (!x) return null;
+  const o = { n: x.name || '', t: x.text || '', time: x.time || '',
+              mid: x.mid || null, ts: x.ts || 0, pid: x.pid || null };
+  if (x.sticker) o.st = x.sticker;
+  if (x.img) {
+    if (x.img.length > SYNC_MAX_MEDIA) return null;   /* صورة كبيرة: مش هتعدي */
+    o.i = x.img; o.im = x.im || 'image/jpeg';
+  }
+  if (x.audio) {
+    if (x.audio.length > SYNC_MAX_MEDIA) return null; /* تسجيل طويل: مش هيتعدي */
+    o.a = x.audio; o.mime = x.mime || 'audio/webm'; o.dur = x.dur || 0;
+  }
+  if (!o.t && !o.st && !o.i && !o.a) return null;
+  return o;
+}
+
+/* واحد طلب اللي فات: نبعتله اللي عنده */
+function handleSyncReq(m) {
+  if (!m || !m.pid || m.pid === PID) return;
+  const since = m.since || 0;
+  const cut = Date.now() - SYNC_MAX_AGE;
+  const mine = loadMsgs().filter(function (x) {
+    return x && (x.ts || 0) > since && (x.ts || 0) > cut;
+  });
+  if (!mine.length) return;
+
+  const list = mine.slice(-SYNC_MAX_MSGS).map(syncPayloadOf).filter(Boolean);
+  if (!list.length) return;
+
+  /* لو حد تاني رد قبلي، منبعتش تاني — الدمج بيمنع التكرار بس مش عايزين زحمة */
+  setTimeout(function () {
+    if (Date.now() - roomRepAt < 4000) return;
+    if (!client || !connected) return;
+    let batch = [], size = 0;
+    const flush = function () {
+      if (!batch.length) return;
+      try {
+        client.publish('simochat/' + room, JSON.stringify({
+          n: myName, pid: PID, cid: MY_ID, syncRep: 1, msgs: batch, ts: Date.now()
+        }));
+      } catch (e) {}
+      batch = []; size = 0;
+    };
+    list.forEach(function (o) {
+      const len = JSON.stringify(o).length;
+      if (size && size + len > SYNC_BATCH_CHARS) flush();
+      batch.push(o); size += len;
+    });
+    flush();
+  }, 250 + Math.random() * 900);
+}
+
+/* وصلني اللي فات: بندمجه باللي عندي، بالـ mid، ومفيش إشعار */
+function handleSyncRep(m) {
+  if (!m || !Array.isArray(m.msgs) || !m.msgs.length) return;
+  if (m.pid && m.pid !== PID) roomRepAt = Date.now();
+
+  const msgs = loadMsgs();
+  const have = {};
+  msgs.forEach(function (x) {
+    if (x) have[syncKey({ mid: x.mid, ts: x.ts, name: x.name, text: x.text,
+                          sticker: x.sticker, audio: x.audio, img: x.img })] = 1;
+  });
+
+  let added = 0;
+  m.msgs.forEach(function (x) {
+    if (!x || !x.ts) return;
+    const k = syncKey({ mid: x.mid, ts: x.ts, name: x.n, text: x.t,
+                        sticker: x.st, audio: x.a, img: x.i });
+    if (have[k]) return;
+    have[k] = 1;
+    const mine = x.pid ? (x.pid === PID) : (x.n === myName);
+    msgs.push({ from: mine ? 'me' : 'them', name: x.n, text: x.t || '',
+                audio: x.a || null, mime: x.mime || 'audio/webm', dur: x.dur || 0,
+                sticker: x.st || null, img: x.i || null, im: x.im || 'image/jpeg',
+                time: x.time || '', mid: x.mid || null, ts: x.ts, pid: x.pid || null });
+    added++;
+  });
+  if (!added) return;
+
+  sortByTs(msgs);
+  saveMsgs(msgs);
+  render();
+  if (!(view === 'room' && !document.hidden)) roomUnreadSet(roomUnread() + added);
+  renderChats();
+}
+
+/* ============================================================
    إضافة شخص بالكود — زي الواتساب بالرقم
    ============================================================ */
 let pendingAdd = null;      // { pid, timer }
@@ -2585,7 +2720,7 @@ function onDM(topic, m) {
     return;
   }
 
-  if (m.q) { dmReplay(peerPid); return; }
+  if (m.q) { dmReplay(peerPid, m.since || 0); return; }
 
   const arr = dmMsgs(peerPid);
   if (m.mid && arr.some(x => x && x.mid === m.mid)) return;
@@ -2596,6 +2731,7 @@ function onDM(topic, m) {
                 sticker: m.st || null, img: m.i || null, im: m.im || 'image/jpeg',
                 time: m.time || '', mid: m.mid || null, ts: m.ts || Date.now() };
   arr.push(msg);
+  sortByTs(arr);
   dmSave(peerPid, arr);
 
   const prev = previewOf(msg);
@@ -2606,7 +2742,8 @@ function onDM(topic, m) {
 
   if (!mine) {
     const open = (view === 'dm' && dmPeer && dmPeer.pid === peerPid && !document.hidden);
-    if (!open) { dmBump(peerPid); notify(nm, prev); }
+    /* rep = رسالة قديمة وصلت بالمزامنة: بتتسجل وتتحسب غير مقروءة، بس مفيش إشعار */
+    if (!open) { dmBump(peerPid); if (!m.rep) notify(nm, prev); }
   }
 
   if (view === 'dm' && dmPeer && dmPeer.pid === peerPid) { dmClear(peerPid); renderDM(true); }
