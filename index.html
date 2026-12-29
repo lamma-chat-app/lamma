@@ -257,6 +257,29 @@
   .sheet { position: fixed; inset: 0; z-index: 800; background: #0b141a; display: flex; flex-direction: column; }
   .sheet.hidden { display: none !important; }
   .dmhead .avatar { flex: 0 0 auto; }
+  /* كود الشخص + إضافة شخص */
+  .codecard { display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+    background: #111b21; border-bottom: 1px solid #1f2c34; flex: 0 0 auto; }
+  .codecard .ccL { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .codecard .ccL span { font-size: 10.5px; color: #667781; }
+  .codecard .ccL b { font-size: 14px; color: var(--accent); letter-spacing: 1px;
+    font-family: ui-monospace, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ccbtn { flex: 0 0 auto; background: #2a3942; color: #e9edef; border: none; border-radius: 16px;
+    padding: 7px 12px; font-size: 12px; cursor: pointer; }
+  .ccbtn:active { background: #3a4a55; }
+  .ccbtn.done { background: var(--accent); color: #0b141a; font-weight: 700; }
+  .addbody { padding: 18px 16px; display: flex; flex-direction: column; gap: 12px; }
+  .codeinput { width: 100%; background: #1f2c34; border: none; border-radius: 10px; padding: 14px 16px;
+    color: #e9edef; font-size: 17px; letter-spacing: 1.5px; outline: none; text-align: center;
+    font-family: ui-monospace, Menlo, monospace; }
+  .codeinput::placeholder { color: #667781; letter-spacing: 1.5px; font-size: 15px; }
+  .codego { width: 100%; background: var(--accent); color: #0b141a; border: none; border-radius: 10px;
+    padding: 14px; font-size: 15.5px; font-weight: 700; cursor: pointer; }
+  .codego:disabled { background: #2a3942; color: #8696a0; }
+  .codemsg { font-size: 13px; line-height: 1.8; min-height: 20px; color: #8696a0; text-align: center; }
+  .codemsg.bad { color: #f15c6d; }
+  .codemsg.ok { color: var(--accent); }
+  .addhint { font-size: 11.5px; color: #667781; line-height: 1.9; text-align: center; }
 </style>
 </head>
 <body>
@@ -297,9 +320,17 @@
       <b>LAMMA</b>
       <span id="chSub">—</span>
     </div>
+    <button class="gear" id="addPersonBtn" onclick="openAddPerson()" title="إضافة شخص بكود" style="display:flex;align-items:center">
+      <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
     <button class="gear" onclick="openMembers()" title="الأعضاء" style="display:flex;align-items:center">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.5.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.5 19.5c0-2.9 2.9-5 6.5-5s6.5 2.1 6.5 5v.5h-13v-.5zm14.2-3.6c2.6.3 4.3 1.9 4.3 4.1v.5h-4.2c0-1.9-.6-3.4-1.6-4.4.5-.1 1-.2 1.5-.2z"/></svg>
     </button>
+  </div>
+  <div class="codecard">
+    <div class="ccL"><span>كودك — ابعته لأي حد عشان يكلمك خاص</span><b id="myCode">—</b></div>
+    <button class="ccbtn" id="copyCodeBtn" onclick="copyCode(this)">نسخ</button>
+    <button class="ccbtn" onclick="shareCode()">مشاركة</button>
   </div>
   <div class="chatlist" id="chatList"></div>
 </div>
@@ -433,6 +464,24 @@
   </div>
 </div>
 
+<div id="addPerson" class="sheet hidden">
+  <div class="topbar">
+    <button class="backbtn" onclick="closeAddPerson()" title="اقفل">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="who">
+      <b>إضافة شخص</b>
+      <span>اكتب كود اللي عايز تكلمه</span>
+    </div>
+  </div>
+  <div class="addbody">
+    <input id="codeIn" class="codeinput" type="text" placeholder="P4A8-3659-4F7" autocomplete="off" spellcheck="false" onkeydown="if(event.key==='Enter')addByCode()">
+    <button class="codego" id="codeGoBtn" onclick="addByCode()">افتح الشات</button>
+    <div id="codeMsg" class="codemsg"></div>
+    <div class="addhint">كودك في أعلى قائمة الشاتات. دوس «نسخ» أو «مشاركة» وابعته لصاحبك على أي تطبيق — مش لازم تكونوا في نفس الغرفة.</div>
+  </div>
+</div>
+
 <div id="members" class="sheet hidden">
   <div class="topbar">
     <button class="backbtn" onclick="closeMembers()" title="اقفل">
@@ -530,7 +579,21 @@ function jsave(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 
 function dmTopicFor(a, b) {
   const pair = [String(a), String(b)].sort();
-  return 'simochat/dm/' + room + '/' + pair[0] + '_' + pair[1];
+  return 'simochat/dm/' + pair[0] + '_' + pair[1];
+}
+/* صندوق الشخص: موضوع بيتعرف من الكود لوحده، عشان حد يقدر يوصلك
+   وانتوا مش في نفس الغرفة */
+function inboxTopicFor(pid) { return 'simochat/inbox/' + pid; }
+function inboxTopic() { return inboxTopicFor(PID); }
+
+function myCode() {
+  return String(PID || '').toUpperCase().replace(/(.{4})(?=.)/g, '$1-');
+}
+function normalizeCode(v) {
+  let t = String(v || '').toLowerCase().replace(/[^0-9a-z]/g, '');
+  if (!t) return '';
+  if (t.charAt(0) !== 'p') t = 'p' + t;
+  return /^p[0-9a-f]{10}$/.test(t) ? t : '';
 }
 function dmTopicOf(pid) { return dmTopicFor(PID, pid); }
 function peerFromTopic(topic) {
@@ -606,6 +669,7 @@ function subscribeAllDMs() {
   dmSubbed = {};
   dmIndex().forEach(e => { if (e && e.pid) ensureDmSub(e.pid); });
   Object.keys(members).forEach(pid => ensureDmSub(pid));
+  try { client.subscribe(inboxTopic(), { qos: 0 }); } catch (e) {}
 }
 
 /* لو رسالة اتبعتت وانت لسه مفتحتش المحادثة، بنطلب من الطرف التاني يبعت
@@ -713,6 +777,7 @@ function start() {
   const chSub = document.getElementById('chSub');
   if (chSub) chSub.textContent = 'غرفة #' + room;
   loadMembers();
+  paintMyCode();
 
   applySettings();
   drawPin();
@@ -771,6 +836,9 @@ function connect() {
     try { m = JSON.parse(payload.toString()); } catch (e) { return; }
     if (!m || !m.n) return;
     if (m.cid && m.cid === MY_ID) return;   // رسالتك انت، مش مستنية تيجي من السيرفر تاني
+
+    /* حد بيدور عليّا بكودي */
+    if (topic && String(topic) === inboxTopic()) { onInbox(m); return; }
 
     /* الرسايل الخاصة بتيجي على موضوع تاني خالص — مش بتدخل الغرفة */
     if (topic && String(topic).indexOf('simochat/dm/') === 0) { onDM(topic, m); return; }
@@ -1513,6 +1581,8 @@ function logout() {
   document.getElementById('dm').classList.add('hidden');
   document.getElementById('chats').classList.add('hidden');
   document.getElementById('members').classList.add('hidden');
+  document.getElementById('addPerson').classList.add('hidden');
+  if (pendingAdd) { clearTimeout(pendingAdd.timer); pendingAdd = null; }
   view = 'chats'; dmPeer = null;
   if (memberTimer) { clearInterval(memberTimer); memberTimer = null; }
   document.getElementById('login').classList.remove('hidden');
@@ -2148,6 +2218,138 @@ if ('serviceWorker' in navigator) {
 paintBell();
 
 /* ============================================================
+   إضافة شخص بالكود — زي الواتساب بالرقم
+   ============================================================ */
+let pendingAdd = null;      // { pid, timer }
+
+function paintMyCode() {
+  const el = document.getElementById('myCode');
+  if (el) el.textContent = myCode();
+}
+
+function openAddPerson() {
+  document.getElementById('addPerson').classList.remove('hidden');
+  setCodeMsg('', '');
+  const inp = document.getElementById('codeIn');
+  inp.value = '';
+  setTimeout(function () { try { inp.focus(); } catch (e) {} }, 80);
+}
+
+function closeAddPerson() {
+  document.getElementById('addPerson').classList.add('hidden');
+  if (pendingAdd) { clearTimeout(pendingAdd.timer); pendingAdd = null; }
+  const b = document.getElementById('codeGoBtn');
+  if (b) b.disabled = false;
+}
+
+function setCodeMsg(txt, cls) {
+  const el = document.getElementById('codeMsg');
+  if (!el) return;
+  el.textContent = txt || '';
+  el.className = 'codemsg' + (cls ? ' ' + cls : '');
+}
+
+function addByCode() {
+  const inp = document.getElementById('codeIn');
+  const pid = normalizeCode(inp ? inp.value : '');
+  if (!pid) {
+    setCodeMsg('الكود مش مظبوط. الكود ١١ حرف زي P4A8-3659-4F7 — خده من صاحبك زي ما هو واكتبه تاني.', 'bad');
+    return;
+  }
+  if (pid === PID) {
+    setCodeMsg('ده كودك انت. ابعته لصاحبك وهو اللي يضيفك.', 'bad');
+    return;
+  }
+  const e = dmEntry(pid);
+  if (e) { closeAddPerson(); openDM(pid, e.name); return; }
+
+  if (!connected) { setCodeMsg('مش متصل بالسيرفر. استنى ثانية وجرّب تاني.', 'bad'); return; }
+
+  if (pendingAdd) { clearTimeout(pendingAdd.timer); pendingAdd = null; }
+  ensureDmSub(pid);
+  sigRaw(inboxTopicFor(pid), { hello: 1 });
+  setCodeMsg('بندور على الشخص ده… استنى ثانية.', 'ok');
+  const btn = document.getElementById('codeGoBtn');
+  if (btn) btn.disabled = true;
+
+  pendingAdd = { pid: pid, timer: setTimeout(function () {
+    if (!pendingAdd || pendingAdd.pid !== pid) return;
+    pendingAdd = null;
+    if (btn) btn.disabled = false;
+    setCodeMsg('محدش رد على الكود ده. اتأكد إن الشخص فاتح LAMMA دلوقتي، أو خده منه تاني — الكود بيفضل زي ما هو.', 'bad');
+  }, 8000) };
+}
+
+function finishAdd(pid, name) {
+  const p = pendingAdd;
+  pendingAdd = null;
+  if (p && p.timer) clearTimeout(p.timer);
+  const btn = document.getElementById('codeGoBtn');
+  if (btn) btn.disabled = false;
+  const e = dmEntry(pid);
+  closeAddPerson();
+  openDM(pid, name || (e && e.name) || '—');
+}
+
+function onInbox(m) {
+  if (!m || !m.pid || m.pid === PID) return;
+  if (!m.hello) return;
+  const known = dmEntry(m.pid);
+  dmTouch(m.pid, m.n || (known && known.name) || '—',
+          (known && known.last) || 'محادثة جديدة', Date.now(), 'them');
+  ensureDmSub(m.pid);
+  sigRaw(dmTopicOf(m.pid), { hello: 1, ack: 1 });
+  renderChats();
+  if (memberTimer) renderMembers();
+}
+
+function copyText(txt, done, fail) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done).catch(fallback);
+  } else { fallback(); }
+  function fallback() {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); done(); } catch (e) { if (fail) fail(); }
+    ta.remove();
+  }
+}
+
+function copyCode(btn) {
+  const code = myCode();
+  copyText(code, function () {
+    if (!btn) return;
+    btn.textContent = '✓ اتنسخ';
+    btn.classList.add('done');
+    setTimeout(function () { btn.textContent = 'نسخ'; btn.classList.remove('done'); }, 1600);
+  }, function () {
+    if (btn) btn.textContent = 'مش عارف';
+  });
+}
+
+function shareCode() {
+  const code = myCode();
+  const txt = 'كودي على LAMMA: ' + code +
+    '\nافتح LAMMA، دوس «+» فوق في قائمة الشاتات، اختار «إضافة شخص» واكتب الكود.' +
+    '\nhttps://lamma-chat-app.github.io/lamma/';
+  if (navigator.share) {
+    try {
+      navigator.share({ title: 'LAMMA', text: txt }).catch(function () {});
+      return;
+    } catch (e) {}
+  }
+  const b = document.getElementById('copyCodeBtn');
+  copyText(txt, function () {
+    if (!b) return;
+    b.textContent = '✓ اتنسخ';
+    b.classList.add('done');
+    setTimeout(function () { b.textContent = 'نسخ'; b.classList.remove('done'); }, 1600);
+  }, function () {});
+}
+
+/* ============================================================
    واجهة الخاص — قائمة الشاتات، الأعضاء، والمحادثة نفسها
    ============================================================ */
 let navDepth = 0;
@@ -2214,6 +2416,8 @@ function openDM(pid, name) {
 }
 
 function goBack() {
+  const ap = document.getElementById('addPerson');
+  if (ap && !ap.classList.contains('hidden')) { closeAddPerson(); return; }
   const sh = document.getElementById('members');
   if (sh && !sh.classList.contains('hidden')) { closeMembers(); return; }
   if (view === 'chats') return;
@@ -2369,6 +2573,17 @@ function onDM(topic, m) {
 
   /* مكالمة خاصة: إشاراتها بتيجي على الموضوع ده — مش على موضوع الغرفة */
   if (m.call) { handleSignal(m, peerPid); return; }
+
+  /* سلام أول مرة: الطرف التاني رد على كودي — الخيط بقى شغال */
+  if (m.hello) {
+    const known = dmEntry(peerPid);
+    dmTouch(peerPid, m.n || (known && known.name) || '—',
+            (known && known.last) || 'محادثة جديدة', Date.now(), 'them');
+    if (pendingAdd && pendingAdd.pid === peerPid) finishAdd(peerPid, m.n);
+    renderChats();
+    if (memberTimer) renderMembers();
+    return;
+  }
 
   if (m.q) { dmReplay(peerPid); return; }
 
@@ -2581,6 +2796,12 @@ function sendStickerDM(em) {
 /* ---------- رجوع زرار الأندرويد ---------- */
 window.addEventListener('popstate', function () {
   if (navDepth > 0) navDepth--;
+  const ap = document.getElementById('addPerson');
+  if (ap && !ap.classList.contains('hidden')) {
+    closeAddPerson();
+    navPush();
+    return;
+  }
   const sh = document.getElementById('members');
   if (sh && !sh.classList.contains('hidden')) {
     closeMembers();
