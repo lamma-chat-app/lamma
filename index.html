@@ -77,6 +77,14 @@
   .who span.bad { color: #f15c6d; }
 
   .gear { background: none; border: none; color: #8696a0; font-size: 19px; cursor: pointer; }
+  /* جرس الإشعارات: صغير في الشريط فوق، وبيبان مقفول لما تقفله */
+  #bellBtn { position: relative; width: 26px; height: 30px; display: flex; align-items: center;
+    justify-content: center; flex: 0 0 auto; }
+  #bellBtn.off { opacity: .45; }
+  #bellBtn svg { display: block; }
+  #bellBtn .ndot { position: absolute; top: 0; left: 1px; width: 7px; height: 7px; border-radius: 50%;
+    background: #f15c6d; display: none; }
+  #bellBtn.ask .ndot { display: block; }
   .settings { background: #111b21; padding: 12px 14px; display: flex; flex-direction: column;
     gap: 12px; flex: 0 0 auto; border-bottom: 1px solid #1f2c34; }
   .srow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -265,6 +273,7 @@
     </div>
     <button class="gear" id="callTop" onclick="startCall()" title="اتصل" style="display:flex;align-items:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.5.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.5.1.4 0 .8-.2 1l-2.3 2.3z"/></svg></button>
     <button class="gear" id="callVideoTop" onclick="startVideoCall()" title="مكالمة فيديو" style="display:flex;align-items:center"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6.2h9.1a2 2 0 0 1 2 2v1.5l4.2-2.4a.9.9 0 0 1 1.4.8v7.8a.9.9 0 0 1-1.4.8l-4.2-2.4v1.5a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8.2a2 2 0 0 1 2-2z"/></svg></button>
+    <button class="gear" id="bellBtn" onclick="toggleNotify()" title="الإشعارات" aria-label="الإشعارات" data-state="off"><svg id="bellOnSvg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M12 21.6a2.5 2.5 0 0 0 2.45-1.9h-4.9A2.5 2.5 0 0 0 12 21.6zm7-5.4V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16A7 7 0 0 0 5 11v5.2L3.5 17.7v.9h17v-.9z"/></svg><svg id="bellOffSvg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.6a2.5 2.5 0 0 0 2.45-1.9h-4.9A2.5 2.5 0 0 0 12 21.6zm7-5.4V11a7 7 0 0 0-5.5-6.84V3a1.5 1.5 0 0 0-3 0v1.16a7 7 0 0 0-3.9 2.9l12.2 12.2H19z" opacity=".5"/><path d="M4 3.2l16.8 16.8" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><i class="ndot"></i></button>
     <button class="gear" onclick="toggleSettings()">⚙</button>
   </div>
 
@@ -450,7 +459,7 @@ function start() {
   markSeen();
   render();
   connect();
-  askNotify();
+  paintBell();
 }
 
 function setStatus(txt, cls) {
@@ -494,6 +503,9 @@ function connect() {
     if (!m || !m.n) return;
     if (m.cid && m.cid === MY_ID) return;   // رسالتك انت، مش مستنية تيجي من السيرفر تاني
 
+    /* مش رسايل: "بيكتب"، "موجود" — مفيش إشعار ولا فقاعة */
+    if (m.typ || m.typing || m.presence) return;
+
     if (m.pin !== undefined) { savePin(m.pin); return; }
 
     if (m.call) { handleSignal(m); return; }
@@ -517,8 +529,8 @@ function connect() {
     saveMsgs(msgs);
     render();
 
-    if (m.n !== myName) {
-      notify(m.n, m.i ? '📷 صورة' : (m.a ? '🎤 رسالة صوتية' : (m.st || m.t || '')));
+    if (!mine) {
+      notify(m.n, m.i ? '📷 صورة' : (m.a ? '🎤 رسالة صوتية' : (m.st || m.t || '')), room);
       markSeen();
     }
   });
@@ -763,17 +775,118 @@ function toggleSettings() {
 
 /* ============================================================
    الإشعارات — زي الواتساب
-   بنطلب إذن من المتصفح مرة واحدة، وبعد كده أي رسالة تيجي
-   وانت مش فاتح الصفحة، بيطلعلك إشعار.
+   الإذن بيتطلب مرة واحدة بس، ولما تدوس على الجرس بنفسك —
+   مش لوحده أول ما الصفحة تفتح. والإشعار نفسه بيطلع بس لو
+   الصفحة مش باينة أو مش في المقدمة، ومش على رسايلك انت.
    ============================================================ */
 let unread = 0;
 const baseTitle = document.title;
+const NKEY = 'chat3_notify_on';          // مقفول ولا شغال — بيتحفظ ومش بيضيع بالريلوود
+let notifyOn = true;
+try { notifyOn = localStorage.getItem(NKEY) !== '0'; } catch (e) {}
+let swReg = null;                          // الـ service worker — عليه الإشعار في كروم أندرويد
 
-function askNotify() {
-  if (!('Notification' in window)) return;
-  if (Notification.permission === 'default') {
-    try { Notification.requestPermission(); } catch (e) {}
+function saveNotify() { try { localStorage.setItem(NKEY, notifyOn ? '1' : '0'); } catch (e) {} }
+
+function permState() {
+  if (!('Notification' in window)) return 'unsupported';
+  return Notification.permission;          // default | granted | denied
+}
+
+function paintBell() {
+  const b = document.getElementById('bellBtn');
+  if (!b) return;
+  const p = permState();
+  const on = notifyOn && p === 'granted';
+  b.classList.toggle('off', !on);
+  b.classList.toggle('ask', notifyOn && p === 'default');
+  b.setAttribute('data-state', on ? 'on' : 'off');
+  const onSvg = document.getElementById('bellOnSvg');
+  const offSvg = document.getElementById('bellOffSvg');
+  if (onSvg) onSvg.style.display = on ? 'block' : 'none';
+  if (offSvg) offSvg.style.display = on ? 'none' : 'block';
+  b.title = p === 'unsupported' ? 'الإشعارات مش متاحة هنا'
+          : p === 'denied' ? 'الإشعارات مرفوضة من إعدادات المتصفح'
+          : p === 'default' ? 'دوس عشان تشغّل الإشعارات'
+          : notifyOn ? 'الإشعارات شغالة — دوس تقفلها'
+          : 'الإشعارات مقفولة — دوس تشغّلها';
+}
+
+/* الجرس: أول دوسة بتطلب الإذن، وبعد كده بتقفل وتفتح */
+function toggleNotify() {
+  const p = permState();
+  if (p === 'unsupported') {
+    notifyOn = false; saveNotify(); paintBell();
+    alert('المتصفح ده مش بيدعم الإشعارات. الشات شغال عادي.');
+    return;
   }
+  if (p === 'denied') {
+    notifyOn = false; saveNotify(); paintBell();
+    alert('الإشعارات مرفوضة. افتح إعدادات الموقع في كروم، فعّل الإشعارات، وبعدين دوس على الجرس تاني.');
+    return;
+  }
+  if (p === 'default') {
+    notifyOn = true;
+    let done = false;
+    const fin = function (res) {
+      if (done) return; done = true;
+      if (res === 'denied') notifyOn = false;   // اترفض → الجرس يبان مقفول
+      saveNotify(); paintBell();                // لو قفل السؤال من غير قرار، الجرس يفضل جاهز
+    };
+    try {
+      const r = Notification.requestPermission(fin);
+      if (r && typeof r.then === 'function') r.then(fin).catch(function () { fin('denied'); });
+    } catch (e) { fin('denied'); }
+    return;
+  }
+  notifyOn = !notifyOn;
+  saveNotify(); paintBell();
+}
+
+/* الصفحة مش باينة (في الخلفية) أو مش في المقدمة */
+function isAway() {
+  try { if (document.hidden) return true; } catch (e) {}
+  try { if (typeof document.hasFocus === 'function' && !document.hasFocus()) return true; } catch (e) {}
+  return false;
+}
+
+function grabSW() {
+  if (swReg || !('serviceWorker' in navigator)) return;
+  try {
+    navigator.serviceWorker.getRegistration()
+      .then(function (r) { if (r) swReg = r; })
+      .catch(function () {});
+  } catch (e) {}
+}
+
+/* كروم على أندرويد مش بيقبل new Notification — لازم الـ service worker.
+   على الكمبيوتر بنعملها بالطريقة العادية عشان نمسك دوسة الإشعار. */
+function raiseNote(title, body, rm) {
+  const opts = { body: body, tag: 'simochat-' + rm, renotify: true,
+                 icon: 'icon-192.png', data: { room: rm } };
+  const viaSW = function () {
+    grabSW();
+    if (!swReg || typeof swReg.showNotification !== 'function') return false;
+    try { swReg.showNotification(title, opts); return true; } catch (e) { return false; }
+  };
+  if (/Android/i.test(navigator.userAgent || '') && viaSW()) return;
+  try {
+    const n = new Notification(title, opts);
+    n.onclick = function () { try { n.close(); } catch (e) {} openFromNote(rm); };
+    return;
+  } catch (e) {}
+  viaSW();
+}
+
+/* دوسة الإشعار: نرجّع التطبيق قدام ونفتح الغرفة اللي جت منها الرسالة */
+function openFromNote(rm) {
+  try { window.focus(); } catch (e) {}
+  const lg = document.getElementById('login');
+  const inLogin = lg && !lg.classList.contains('hidden');
+  try {
+    if (rm && (rm !== room || inLogin)) enterRoom(rm, myName);
+  } catch (e) {}
+  unread = 0; document.title = baseTitle;
 }
 
 let audioCtx = null;
@@ -844,21 +957,19 @@ function beep() {
   } catch (e) {}
 }
 
-function notify(name, body) {
+function notify(name, body, rm) {
   unread++;
   document.title = '(' + unread + ') ' + baseTitle;
+  if (!notifyOn) return;                     // مقفول من الجرس
   beep();
-
-  if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
-    try {
-      const n = new Notification(name, { body: body, tag: 'simochat', renotify: true });
-      n.onclick = () => { window.focus(); n.close(); };
-    } catch (e) {}
-  }
+  if (permState() !== 'granted') return;
+  if (!isAway()) return;                     // قدامه على الشاشة — مفيش إشعار
+  raiseNote(name, body, rm || room);
 }
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) { unread = 0; document.title = baseTitle; }
+  paintBell();
 });
 
 /* ============================================================
@@ -1674,8 +1785,11 @@ function hideInstall() {
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.ready.then((r) => { swReg = r; }).catch(() => {});
   });
 }
+
+paintBell();
 
 (function autoLogin() {
   try {
