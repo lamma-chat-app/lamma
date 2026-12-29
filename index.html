@@ -231,6 +231,32 @@
   #installBar button.go { background: var(--accent); color: #0b141a; border: none; border-radius: 20px;
     padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
   #installBar button.x { background: none; border: none; color: #8696a0; font-size: 16px; cursor: pointer; }
+  /* ===== الخاص: شات فردي زي الواتساب ===== */
+  .who b, .who span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .backbtn { background: none; border: none; color: #e9edef; display: flex; align-items: center;
+    justify-content: center; padding: 0 2px; cursor: pointer; flex: 0 0 auto; }
+  .chatlist { flex: 1; overflow-y: auto; background: #0b141a; -webkit-overflow-scrolling: touch; }
+  .crow { display: flex; align-items: center; gap: 12px; padding: 10px 14px;
+    border-bottom: 1px solid #1f2c34; cursor: pointer; }
+  .crow:active { background: #1f2c34; }
+  .crow .avatar { flex: 0 0 auto; width: 40px; height: 40px; font-size: 16px; }
+  .crow .avatar.room { background: #2a3942; color: var(--accent); }
+  .crow .cinfo { flex: 1 1 auto; min-width: 0; }
+  .crow .cinfo b { display: block; font-size: 15px; color: #e9edef;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crow .cinfo span { display: block; font-size: 12.5px; color: #8696a0; margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crow .cmeta { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+  .crow .ctime { font-size: 11px; color: #8696a0; }
+  .badge { background: var(--accent); color: #0b141a; font-size: 11px; font-weight: 700;
+    min-width: 19px; height: 19px; border-radius: 10px; display: flex; align-items: center;
+    justify-content: center; padding: 0 5px; }
+  .empty { padding: 30px 22px; text-align: center; color: #667781; font-size: 12.5px; line-height: 1.9; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #667781; flex: 0 0 auto; }
+  .dot.on { background: #00d97e; }
+  .sheet { position: fixed; inset: 0; z-index: 800; background: #0b141a; display: flex; flex-direction: column; }
+  .sheet.hidden { display: none !important; }
+  .dmhead .avatar { flex: 0 0 auto; }
 </style>
 </head>
 <body>
@@ -264,10 +290,27 @@
   </div>
 </div>
 
+<div id="chats" class="screen hidden">
+  <div class="topbar">
+    <div class="avatar" id="chAv">?</div>
+    <div class="who">
+      <b>LAMMA</b>
+      <span id="chSub">—</span>
+    </div>
+    <button class="gear" onclick="openMembers()" title="الأعضاء" style="display:flex;align-items:center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.5.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.5 19.5c0-2.9 2.9-5 6.5-5s6.5 2.1 6.5 5v.5h-13v-.5zm14.2-3.6c2.6.3 4.3 1.9 4.3 4.1v.5h-4.2c0-1.9-.6-3.4-1.6-4.4.5-.1 1-.2 1.5-.2z"/></svg>
+    </button>
+  </div>
+  <div class="chatlist" id="chatList"></div>
+</div>
+
 <div id="chat" class="screen hidden">
   <div class="topbar">
+    <button class="backbtn" onclick="goBack()" title="رجوع للشاتات">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
     <div class="avatar" id="myAv">?</div>
-    <div class="who">
+    <div class="who" onclick="openMembers()" style="cursor:pointer">
       <b id="roomTitle">غرفة</b>
       <span id="status">بيدور…</span>
     </div>
@@ -331,21 +374,6 @@
     <button class="x" onclick="hideInstall()">✕</button>
   </div>
 
-  <div id="callScreen" class="hidden" onclick="resumeCallAudio()">
-    <div class="vidLayer"><video id="remoteVideo" autoplay playsinline></video></div>
-    <video id="selfVideo" class="hidden" autoplay playsinline muted></video>
-    <div class="callAv" id="callAv">?</div>
-    <div class="callName" id="callName">—</div>
-    <div class="callStatus" id="callStatus">—</div>
-    <div class="callNote hidden" id="callNote"></div>
-    <div class="callBtns" id="callBtns"></div>
-  </div>
-  <audio id="remoteAudio" autoplay playsinline></audio>
-
-  <div id="lightbox" onclick="this.style.display='none'">
-    <img id="lightboxImg" src="">
-  </div>
-
   <div class="inputbar">
     <input id="input" type="text" placeholder="اكتب رسالة" onkeydown="if(event.key==='Enter')send()">
     <button class="stk" onclick="toggleStickers()" title="ملصقات">🙂</button>
@@ -363,6 +391,88 @@
     </button>
     <button class="send" id="sendBtn" onclick="send()" disabled>➤</button>
   </div>
+</div>
+
+<div id="dm" class="screen hidden">
+  <div class="topbar dmhead">
+    <button class="backbtn" onclick="goBack()" title="رجوع للشاتات">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+    </button>
+    <div class="avatar" id="dmAv">?</div>
+    <div class="who">
+      <b id="dmName">—</b>
+      <span id="dmStatus">—</span>
+    </div>
+    <button class="gear" onclick="openMembers()" title="الأعضاء" style="display:flex;align-items:center">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.5.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.5 19.5c0-2.9 2.9-5 6.5-5s6.5 2.1 6.5 5v.5h-13v-.5zm14.2-3.6c2.6.3 4.3 1.9 4.3 4.1v.5h-4.2c0-1.9-.6-3.4-1.6-4.4.5-.1 1-.2 1.5-.2z"/></svg>
+    </button>
+  </div>
+
+  <div class="messages" id="dmMsgs"></div>
+
+  <div class="stickers hidden" id="dmStickers"></div>
+
+  <div class="inputbar">
+    <input id="dmInput" type="text" placeholder="اكتب رسالة" onkeydown="if(event.key==='Enter')dmSend()">
+    <button class="stk" onclick="toggleStickersDM()" title="ملصقات">🙂</button>
+    <button class="mic" onclick="document.getElementById('dmImgPick').click()" title="ابعت صورة">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:middle">
+        <path d="M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 13.5l2.5 3 3.5-4.5 4.5 6H5l3.5-4.5z"/>
+      </svg>
+    </button>
+    <input id="dmImgPick" type="file" accept="image/*" style="display:none" onchange="pickImgDM(this)">
+    <button class="mic" id="dmMicBtn" onclick="toggleRec('dm')" title="سجّل صوت">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" style="vertical-align:middle">
+        <path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z"/>
+        <path d="M17 11a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+      </svg>
+    </button>
+    <button class="send" id="dmSendBtn" onclick="dmSend()" disabled>➤</button>
+  </div>
+</div>
+
+<div id="members" class="sheet hidden">
+  <div class="topbar">
+    <button class="backbtn" onclick="closeMembers()" title="اقفل">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="who">
+      <b>الأعضاء</b>
+      <span id="membersSub">—</span>
+    </div>
+  </div>
+  <div class="chatlist" id="membersList"></div>
+</div>
+
+<div id="callScreen" class="hidden" onclick="resumeCallAudio()">
+  <div class="vidLayer"><video id="remoteVideo" autoplay playsinline></video></div>
+  <video id="selfVideo" class="hidden" autoplay playsinline muted></video>
+  <div class="callAv" id="callAv">?</div>
+  <div class="callName" id="callName">—</div>
+  <div class="callStatus" id="callStatus">—</div>
+  <div class="callNote hidden" id="callNote"></div>
+  <div class="callBtns" id="callBtns"></div>
+</div>
+<audio id="remoteAudio" autoplay playsinline></audio>
+
+<div id="lightbox" onclick="this.style.display='none'">
+  <img id="lightboxImg" src="">
+</div>
+
+
+<div id="callScreen" class="hidden" onclick="resumeCallAudio()">
+  <div class="vidLayer"><video id="remoteVideo" autoplay playsinline></video></div>
+  <video id="selfVideo" class="hidden" autoplay playsinline muted></video>
+  <div class="callAv" id="callAv">?</div>
+  <div class="callName" id="callName">—</div>
+  <div class="callStatus" id="callStatus">—</div>
+  <div class="callNote hidden" id="callNote"></div>
+  <div class="callBtns" id="callBtns"></div>
+</div>
+<audio id="remoteAudio" autoplay playsinline></audio>
+
+<div id="lightbox" onclick="this.style.display='none'">
+  <img id="lightboxImg" src="">
 </div>
 
 <script>
@@ -390,6 +500,144 @@ function loadMsgs() {
   catch (e) { return []; }
 }
 function saveMsgs(m) { localStorage.setItem(KEY + room, JSON.stringify(m)); }
+
+/* ============================================================
+   الخاص — أساس الشات الفردي
+   كل واحد ليه هوية ثابتة (PID). موضوع الرسالة الخاصة بيتعمل
+   من الـ PID بتاعك والـ PID بتاعه مرتبين، فالاتنين بيوصلوا لنفس
+   الموضوع، ومحدش تاني في الغرفة بيشترك فيه.
+   ============================================================ */
+const DMIDX   = 'chat3_dmidx_';
+const DMMSG   = 'chat3_dmmsgs_';
+const MEMKEY  = 'chat3_members_';
+const ROOMUNR = 'chat3_roomunread_';
+
+let view = 'chats';      // chats | room | dm
+let dmPeer = null;       // { pid, name }
+let dmScroll = {};       // مكان الوقوف بتاع كل محادثة
+let members = {};        // pid -> { pid, name, lastSeen, last, lastTs }
+let hiAt = {};
+let memberTimer = null;
+let dmSubbed = {};
+
+function jload(k, dflt) {
+  try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? dflt : v; }
+  catch (e) { return dflt; }
+}
+function jsave(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+function dmTopicFor(a, b) {
+  const pair = [String(a), String(b)].sort();
+  return 'simochat/dm/' + room + '/' + pair[0] + '_' + pair[1];
+}
+function dmTopicOf(pid) { return dmTopicFor(PID, pid); }
+function peerFromTopic(topic) {
+  const tail = String(topic || '').split('/').pop() || '';
+  const parts = tail.split('_');
+  if (parts.length < 2) return '';
+  if (parts[0] === PID) return parts[1];
+  if (parts[1] === PID) return parts[0];
+  return '';
+}
+
+function dmIndex() { const a = jload(DMIDX + room, []); return Array.isArray(a) ? a : []; }
+function dmIndexSave(a) { jsave(DMIDX + room, a); }
+function dmEntry(pid) { return dmIndex().filter(e => e && e.pid === pid)[0] || null; }
+
+function dmTouch(pid, name, last, ts, who) {
+  if (!pid) return null;
+  const a = dmIndex();
+  let e = a.filter(x => x && x.pid === pid)[0];
+  if (!e) { e = { pid: pid, name: name || '—', last: '', lastTs: 0, unread: 0 }; a.push(e); }
+  if (name) e.name = name;
+  if (last !== undefined && last !== null && last !== '') { e.last = last; e.lastTs = ts || Date.now(); }
+  if (who) e.lastFrom = who;
+  dmIndexSave(a);
+  ensureDmSub(pid);
+  return e;
+}
+function dmBump(pid) {
+  const a = dmIndex();
+  const e = a.filter(x => x && x.pid === pid)[0];
+  if (!e) return;
+  e.unread = (e.unread || 0) + 1;
+  dmIndexSave(a);
+}
+function dmClear(pid) {
+  const a = dmIndex();
+  const e = a.filter(x => x && x.pid === pid)[0];
+  if (!e) return;
+  if (!e.unread) return;
+  e.unread = 0;
+  dmIndexSave(a);
+}
+
+function dmMsgs(pid) { const a = jload(DMMSG + room + '_' + pid, []); return Array.isArray(a) ? a : []; }
+function dmSave(pid, arr) { jsave(DMMSG + room + '_' + pid, arr); }
+
+function roomUnread() { const n = parseInt(localStorage.getItem(ROOMUNR + room) || '0', 10); return isNaN(n) ? 0 : n; }
+function roomUnreadSet(n) { try { localStorage.setItem(ROOMUNR + room, String(n)); } catch (e) {} }
+
+function loadMembers() {
+  const m = jload(MEMKEY + room, {});
+  members = (m && typeof m === 'object' && !Array.isArray(m)) ? m : {};
+}
+function saveMembers() { jsave(MEMKEY + room, members); }
+
+function noteMember(m) {
+  if (!m || !m.pid || !m.n || m.pid === PID) return;
+  const cur = members[m.pid] || {};
+  const prev = (m.t || m.st || (m.i ? '📷 صورة' : (m.a ? '🎤 رسالة صوتية' : ''))) || cur.last || '';
+  members[m.pid] = { pid: m.pid, name: m.n, lastSeen: Date.now(), last: prev, lastTs: m.ts || Date.now() };
+  saveMembers();
+  ensureDmSub(m.pid);
+}
+
+function ensureDmSub(pid) {
+  if (!pid || !client || !connected) return;
+  if (dmSubbed[pid]) return;
+  dmSubbed[pid] = 1;
+  try { client.subscribe(dmTopicOf(pid), { qos: 0 }); } catch (e) {}
+}
+function subscribeAllDMs() {
+  if (!client || !connected) return;
+  dmSubbed = {};
+  dmIndex().forEach(e => { if (e && e.pid) ensureDmSub(e.pid); });
+  Object.keys(members).forEach(pid => ensureDmSub(pid));
+}
+
+/* لو رسالة اتبعتت وانت لسه مفتحتش المحادثة، بنطلب من الطرف التاني يبعت
+   آخر اللي عنده — عشان مفيش رسالة تضيع */
+function dmAskSync(pid) {
+  if (!pid || !client || !connected) return;
+  try {
+    client.publish(dmTopicOf(pid), JSON.stringify({ n: myName, pid: PID, cid: MY_ID, q: 1, ts: Date.now() }));
+  } catch (e) {}
+}
+
+function dmReplay(pid) {
+  if (!pid || !client || !connected) return;
+  const arr = dmMsgs(pid);
+  const cut = Date.now() - 6 * 3600 * 1000;
+  const recent = arr.filter(m => m && m.mid && (m.ts || 0) > cut).slice(-12);
+  recent.forEach(function (m) {
+    const payload = { n: myName, pid: PID, cid: MY_ID, rep: 1, mid: m.mid, ts: m.ts,
+                      t: m.text || '', time: m.time || '' };
+    if (m.sticker) payload.st = m.sticker;
+    if (m.img && m.img.length < 20000) { payload.i = m.img; payload.im = m.im || 'image/jpeg'; }
+    if (m.audio && m.audio.length < 20000) { payload.a = m.audio; payload.mime = m.mime || 'audio/webm'; payload.dur = m.dur || 0; }
+    try { client.publish(dmTopicOf(pid), JSON.stringify(payload)); } catch (e) {}
+  });
+}
+
+/* ترحيب خفيف في الغرفة عشان الناس تعرف مين موجود — النسخ القديمة بتتجاهله */
+function sendHi() {
+  if (!client || !connected) return;
+  try {
+    client.publish('simochat/' + room, JSON.stringify({ n: myName, pid: PID, hi: 1, ts: Date.now() }));
+  } catch (e) {}
+}
+
 
 /* ============================================================
    ٢) الدخول — بناخد الاسم والغرفة، وبنوصل بالسيرفر
@@ -452,12 +700,23 @@ function start() {
   document.getElementById('myAv').textContent = myName[0];
   document.getElementById('roomTitle').textContent = 'غرفة ' + room;
   document.getElementById('login').classList.add('hidden');
-  document.getElementById('chat').classList.remove('hidden');
+  document.getElementById('chat').classList.add('hidden');
+  document.getElementById('dm').classList.add('hidden');
+  document.getElementById('members').classList.add('hidden');
+  document.getElementById('chats').classList.remove('hidden');
+  view = 'chats';
+  dmPeer = null;
+  const chAv = document.getElementById('chAv');
+  if (chAv) chAv.textContent = myName[0];
+  const chSub = document.getElementById('chSub');
+  if (chSub) chSub.textContent = 'غرفة #' + room;
+  loadMembers();
 
   applySettings();
   drawPin();
   markSeen();
   render();
+  renderChats();
   connect();
   paintBell();
 }
@@ -485,8 +744,15 @@ function connect() {
     connected = true;
     setStatus('متصل', 'ok');
     document.getElementById('sendBtn').disabled = false;
+    document.getElementById('dmSendBtn').disabled = false;
     client.subscribe('simochat/' + room, { qos: 0 });
     render();
+    subscribeAllDMs();
+    sendHi();
+    startPresence();
+    setTimeout(function () {
+      dmIndex().forEach(e => { if (e && e.pid) dmAskSync(e.pid); });
+    }, 1500);
   });
 
   client.on('reconnect', () => setStatus('بيحاول تاني…', ''));
@@ -494,6 +760,7 @@ function connect() {
     connected = false;
     setStatus('الاتصال قطع', 'bad');
     document.getElementById('sendBtn').disabled = true;
+    document.getElementById('dmSendBtn').disabled = true;
   });
   client.on('error', () => setStatus('مشكلة في الاتصال', 'bad'));
 
@@ -503,10 +770,25 @@ function connect() {
     if (!m || !m.n) return;
     if (m.cid && m.cid === MY_ID) return;   // رسالتك انت، مش مستنية تيجي من السيرفر تاني
 
+    /* الرسايل الخاصة بتيجي على موضوع تاني خالص — مش بتدخل الغرفة */
+    if (topic && String(topic).indexOf('simochat/dm/') === 0) { onDM(topic, m); return; }
+
     /* مش رسايل: "بيكتب"، "موجود" — مفيش إشعار ولا فقاعة */
     if (m.typ || m.typing || m.presence) return;
 
-    if (m.pin !== undefined) { savePin(m.pin); return; }
+    /* ترحيب: بنعرف منه مين موجود في الغرفة */
+    if (m.hi) {
+      const fresh = !members[m.pid];
+      noteMember(m);
+      if (fresh) {
+        renderMembers();
+        renderChats();
+        if (!hiAt[m.pid] || Date.now() - hiAt[m.pid] > 20000) { hiAt[m.pid] = Date.now(); sendHi(); }
+      }
+      return;
+    }
+
+    if (m.pin !== undefined) { savePin(m.pin); noteMember(m); return; }
 
     if (m.call) { handleSignal(m); return; }
 
@@ -528,6 +810,10 @@ function connect() {
                 mid: m.mid || null, ts: m.ts || Date.now() });
     saveMsgs(msgs);
     render();
+
+    noteMember(m);
+    if (!mine && !(view === 'room' && !document.hidden)) roomUnreadSet(roomUnread() + 1);
+    renderChats();
 
     if (!mine) {
       notify(m.n, m.i ? '📷 صورة' : (m.a ? '🎤 رسالة صوتية' : (m.st || m.t || '')), room);
@@ -1088,8 +1374,11 @@ let chunks = [];
 let recStart = 0;
 let timerId = null;
 
-async function toggleRec() {
-  const btn = document.getElementById('micBtn');
+async function toggleRec(kind) {
+  kind = (kind === 'dm') ? 'dm' : 'room';
+  const isDM = (kind === 'dm');
+  const btn = document.getElementById(isDM ? 'dmMicBtn' : 'micBtn');
+  const ph  = document.getElementById(isDM ? 'dmInput' : 'input');
 
   if (rec && rec.state === 'recording') { rec.stop(); return; }
 
@@ -1109,7 +1398,7 @@ async function toggleRec() {
       clearInterval(timerId);
       btn.classList.remove('rec');
       btn.innerHTML = MIC_SVG2;
-      document.getElementById('input').placeholder = 'اكتب رسالة';
+      if (ph) ph.placeholder = 'اكتب رسالة';
 
       stream.getTracks().forEach(t => t.stop());
 
@@ -1123,6 +1412,27 @@ async function toggleRec() {
         const time = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
 
         const amid = newMid();
+        if (isDM) {
+          if (dmPeer && connected) {
+            try {
+              client.publish(dmTopicOf(dmPeer.pid), JSON.stringify({
+                n: myName, a: b64, mime: 'audio/webm', dur: dur, time: time,
+                cid: MY_ID, pid: PID, dm: dmPeer.pid, mid: amid, ts: Date.now()
+              }));
+            } catch (e) {}
+          }
+          if (dmPeer) {
+            const arr = dmMsgs(dmPeer.pid);
+            arr.push({ from: 'me', name: myName, text: '', audio: b64,
+                       mime: 'audio/webm', dur: dur, time: time, mid: amid, ts: Date.now() });
+            dmSave(dmPeer.pid, arr);
+            dmTouch(dmPeer.pid, dmPeer.name, '🎤 رسالة صوتية', Date.now(), 'me');
+            renderDM(true);
+            renderChats();
+          }
+          return;
+        }
+
         if (connected) {
           client.publish('simochat/' + room, JSON.stringify({
             n: myName, a: b64, mime: 'audio/webm', dur: dur, time: time,
@@ -1143,7 +1453,7 @@ async function toggleRec() {
     recStart = Date.now();
     btn.classList.add('rec');
     btn.innerHTML = '<span style="font-size:14px">&#9632;</span>';
-    document.getElementById('input').placeholder = 'بيسجّل… دوس تاني عشان توقف';
+    if (ph) ph.placeholder = 'بيسجّل… دوس تاني عشان توقف';
 
   } catch (e) {
     alert('مش قادر أوصل للمايك. لازم الصفحة تكون على https.');
@@ -1198,6 +1508,11 @@ function logout() {
   if (client) { try { client.end(true); } catch (e) {} }
   client = null; connected = false;
   document.getElementById('chat').classList.add('hidden');
+  document.getElementById('dm').classList.add('hidden');
+  document.getElementById('chats').classList.add('hidden');
+  document.getElementById('members').classList.add('hidden');
+  view = 'chats'; dmPeer = null;
+  if (memberTimer) { clearInterval(memberTimer); memberTimer = null; }
   document.getElementById('login').classList.remove('hidden');
   document.getElementById('settings').classList.add('hidden');
   document.getElementById('nameIn').value = '';
@@ -1790,6 +2105,458 @@ if ('serviceWorker' in navigator) {
 }
 
 paintBell();
+
+/* ============================================================
+   واجهة الخاص — قائمة الشاتات، الأعضاء، والمحادثة نفسها
+   ============================================================ */
+let navDepth = 0;
+let presenceTimer = null;
+
+function navPush() {
+  try { history.pushState({ lamma: 1 }, ''); navDepth++; } catch (e) {}
+}
+
+function showScreen(id) {
+  ['login', 'chats', 'chat', 'dm'].forEach(function (x) {
+    const el = document.getElementById(x);
+    if (el) el.classList.toggle('hidden', x !== id);
+  });
+}
+
+function saveDmScroll() {
+  if (view === 'dm' && dmPeer) {
+    const b = document.getElementById('dmMsgs');
+    if (b) dmScroll[dmPeer.pid] = b.scrollTop;
+  }
+}
+
+function showChats() {
+  saveDmScroll();
+  view = 'chats';
+  dmPeer = null;
+  showScreen('chats');
+  renderChats();
+}
+
+function openRoom() {
+  saveDmScroll();
+  view = 'room';
+  dmPeer = null;
+  showScreen('chat');
+  navPush();
+  roomUnreadSet(0);
+  applySettings();
+  drawPin();
+  render();
+  const box = document.getElementById('msgs');
+  if (box) box.scrollTop = box.scrollHeight;
+  renderChats();
+}
+
+function openDM(pid, name) {
+  if (!pid) return;
+  saveDmScroll();
+  dmPeer = { pid: pid, name: name || (dmEntry(pid) || {}).name || '—' };
+  view = 'dm';
+  closeMembers(true);
+  showScreen('dm');
+  navPush();
+  dmTouch(pid, dmPeer.name);
+  ensureDmSub(pid);
+  setTimeout(function () { dmAskSync(pid); }, 700);
+  document.getElementById('dmAv').textContent = (dmPeer.name || '?').trim()[0] || '?';
+  document.getElementById('dmName').textContent = dmPeer.name;
+  setDmStatus();
+  dmClear(pid);
+  renderDM(false, true);
+  renderChats();
+}
+
+function goBack() {
+  const sh = document.getElementById('members');
+  if (sh && !sh.classList.contains('hidden')) { closeMembers(); return; }
+  if (view === 'chats') return;
+  if (navDepth > 0) { try { history.back(); return; } catch (e) {} }
+  showChats();
+}
+
+function setDmStatus() {
+  if (!dmPeer) return;
+  const el = document.getElementById('dmStatus');
+  if (!el) return;
+  const mb = members[dmPeer.pid];
+  const on = mb && (Date.now() - (mb.lastSeen || 0) < 120000);
+  el.textContent = on ? 'متصل دلوقتي' : 'خاص — بينكم انتوا الاتنين';
+  el.className = on ? 'ok' : '';
+}
+
+function startPresence() {
+  if (presenceTimer) return;
+  presenceTimer = setInterval(function () {
+    if (!connected) return;
+    sendHi();
+    if (view === 'dm') setDmStatus();
+    if (memberTimer) renderMembers();
+  }, 30000);
+}
+
+/* ---------- قائمة الأعضاء ---------- */
+function openMembers() {
+  renderMembers();
+  document.getElementById('members').classList.remove('hidden');
+  if (memberTimer) clearInterval(memberTimer);
+  memberTimer = setInterval(renderMembers, 5000);
+}
+function closeMembers(silent) {
+  const el = document.getElementById('members');
+  if (el) el.classList.add('hidden');
+  if (memberTimer) { clearInterval(memberTimer); memberTimer = null; }
+}
+
+let memSig = '';
+
+function renderMembers() {
+  const box = document.getElementById('membersList');
+  if (!box) return;
+  const now = Date.now();
+  const list = Object.keys(members).map(k => members[k]).filter(m => m && m.pid && m.pid !== PID);
+  list.sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
+  const sub = document.getElementById('membersSub');
+  if (sub) sub.textContent = list.length
+    ? (list.length + ' — دوس على حد تفتح معاه شات خاص')
+    : 'لسه محدش ظاهر';
+
+  if (!list.length) {
+    box.innerHTML = '<div class="empty">لسه محدش باين في الغرفة.<br>' +
+      'أول ما حد يدخل ويبعت، اسمه هيظهر هنا وتقدر تفتح معاه شات خاص.</div>';
+    return;
+  }
+
+  const sig = JSON.stringify(list.map(function (m) {
+    const e = dmEntry(m.pid) || {};
+    return [m.pid, m.name, e.last || '', e.unread || 0, ((now - (m.lastSeen || 0)) < 120000) ? 1 : 0];
+  }));
+  if (sig === memSig) return;
+  memSig = sig;
+
+  box.innerHTML = '';
+  list.forEach(function (m) {
+    const e = dmEntry(m.pid) || {};
+    const on = (now - (m.lastSeen || 0)) < 120000;
+    const row = document.createElement('div');
+    row.className = 'crow';
+    row.innerHTML =
+      '<div class="avatar">' + esc((m.name || '?').trim()[0] || '?') + '</div>' +
+      '<div class="cinfo"><b>' + esc(m.name || '—') + '</b><span>' +
+        esc(e.last || (on ? 'موجود في الغرفة' : 'كان في الغرفة')) + '</span></div>' +
+      '<div class="cmeta"><span class="dot' + (on ? ' on' : '') + '"></span>' +
+        (e.unread ? '<span class="badge">' + (e.unread > 99 ? '99+' : e.unread) + '</span>' : '') +
+      '</div>';
+    row.onclick = function () { openDM(m.pid, m.name); };
+    box.appendChild(row);
+  });
+}
+
+/* ---------- قائمة الشاتات ---------- */
+function previewOf(m) {
+  if (!m) return '';
+  if (m.img) return '📷 صورة';
+  if (m.audio) return '🎤 رسالة صوتية';
+  if (m.sticker) return m.sticker;
+  return m.text || '';
+}
+
+function timeLabel(ts) {
+  if (!ts) return '';
+  const d = new Date(ts), n = new Date();
+  const same = d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate();
+  if (same) return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const y = new Date(n.getTime() - 86400000);
+  if (d.getFullYear() === y.getFullYear() && d.getMonth() === y.getMonth() && d.getDate() === y.getDate()) return 'أمس';
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+let chatSig = '';
+
+function renderChats() {
+  const box = document.getElementById('chatList');
+  if (!box) return;
+
+  const items = [];
+  const rm = loadMsgs();
+  const lastRoom = rm.length ? rm[rm.length - 1] : null;
+  items.push({ kind: 'room', ts: lastRoom ? (lastRoom.ts || 0) : 0,
+               title: 'غرفة ' + room,
+               sub: lastRoom ? previewOf(lastRoom) : 'ابدأ الكلام في الغرفة',
+               unread: roomUnread(), av: '#', roomAv: true });
+
+  dmIndex().forEach(function (e) {
+    if (!e || !e.pid) return;
+    items.push({ kind: 'dm', pid: e.pid, ts: e.lastTs || 0, title: e.name || '—',
+                 sub: e.last || 'ابدأ الكلام', unread: e.unread || 0,
+                 av: (e.name || '?').trim()[0] || '?' });
+  });
+
+  items.sort(function (a, b) { return (b.ts - a.ts); });
+
+  /* مش بنعيد بناء القائمة لو مفيش جديد — عشان دوسة الايد متضيعش */
+  const sig = JSON.stringify(items.map(function (it) {
+    return [it.kind, it.pid || '', it.title, it.sub, it.unread, timeLabel(it.ts)];
+  }));
+  if (sig === chatSig) return;
+  chatSig = sig;
+
+  box.innerHTML = '';
+  items.forEach(function (it) {
+    const row = document.createElement('div');
+    row.className = 'crow';
+    row.innerHTML =
+      '<div class="avatar' + (it.roomAv ? ' room' : '') + '">' + esc(it.av) + '</div>' +
+      '<div class="cinfo"><b>' + esc(it.title) + '</b><span>' + esc(it.sub) + '</span></div>' +
+      '<div class="cmeta"><span class="ctime">' + timeLabel(it.ts) + '</span>' +
+        (it.unread ? '<span class="badge">' + (it.unread > 99 ? '99+' : it.unread) + '</span>' : '') +
+      '</div>';
+    row.onclick = function () { if (it.kind === 'room') openRoom(); else openDM(it.pid, it.title); };
+    box.appendChild(row);
+  });
+}
+
+/* ---------- وصول رسالة خاصة ---------- */
+function onDM(topic, m) {
+  const peerPid = peerFromTopic(topic);
+  if (!peerPid || peerPid === PID) return;
+
+  if (m.q) { dmReplay(peerPid); return; }
+
+  const arr = dmMsgs(peerPid);
+  if (m.mid && arr.some(x => x && x.mid === m.mid)) return;
+
+  const mine = (m.pid === PID);
+  const msg = { from: mine ? 'me' : 'them', name: m.n, text: m.t || '',
+                audio: m.a || null, mime: m.mime || 'audio/webm', dur: m.dur || 0,
+                sticker: m.st || null, img: m.i || null, im: m.im || 'image/jpeg',
+                time: m.time || '', mid: m.mid || null, ts: m.ts || Date.now() };
+  arr.push(msg);
+  dmSave(peerPid, arr);
+
+  const prev = previewOf(msg);
+  const known = dmEntry(peerPid);
+  const nm = m.n || (known && known.name) || '—';
+  dmTouch(peerPid, nm, prev, msg.ts, mine ? 'me' : 'them');
+  noteMember(m);
+
+  if (!mine) {
+    const open = (view === 'dm' && dmPeer && dmPeer.pid === peerPid && !document.hidden);
+    if (!open) { dmBump(peerPid); notify(nm, prev); }
+  }
+
+  if (view === 'dm' && dmPeer && dmPeer.pid === peerPid) { dmClear(peerPid); renderDM(true); }
+  if (memberTimer) renderMembers();
+  renderChats();
+}
+
+/* ---------- رسم المحادثة الخاصة ---------- */
+function renderDM(scrollBottom, restore) {
+  const box = document.getElementById('dmMsgs');
+  if (!box || !dmPeer) return;
+  const arr = dmMsgs(dmPeer.pid);
+  const prevTop = box.scrollTop;
+  const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 90;
+
+  box.innerHTML = '';
+  if (!arr.length) {
+    box.innerHTML = '<div class="sys">دي محادثة خاصة بينك وبين ' + esc(dmPeer.name) +
+      ' — محدش في الغرفة بيشوفها، والغرفة شغالة في نفس الوقت.</div>';
+  }
+
+  arr.forEach(function (m, i) {
+    const d = document.createElement('div');
+    d.className = 'msg ' + (m.from === 'me' ? 'me' : 'them');
+    const nm = m.from === 'them' && m.name ? '<span class="nm">' + esc(m.name) + '</span>' : '';
+
+    if (m.img) {
+      d.className = 'msg photo ' + (m.from === 'me' ? 'me' : 'them');
+      d.innerHTML = nm + '<img class="ph" src="data:' + (m.im || 'image/jpeg') + ';base64,' + m.img + '">' +
+                    '<span class="t">' + (m.time || '') + '</span>';
+      const im = d.querySelector('img.ph');
+      if (im) im.onclick = function (e) { e.stopPropagation(); openPhoto(im.src); };
+      box.appendChild(d);
+      return;
+    }
+
+    if (m.sticker) {
+      d.className = 'msg sticker ' + (m.from === 'me' ? 'me' : 'them');
+      d.innerHTML = nm + '<div class="em">' + esc(m.sticker) + '</div>' +
+                    '<span class="t">' + (m.time || '') + '</span>';
+      box.appendChild(d);
+      return;
+    }
+
+    if (m.audio) {
+      d.innerHTML = nm +
+        '<div class="audio"><button onclick="playDMAudio(' + i + ', this)">▶</button>' +
+        '<div class="wave"><i id="dmw' + i + '"></i></div>' +
+        '<span class="dur">' + (m.dur || 0) + '″</span></div>' +
+        '<span class="t">' + (m.time || '') + '</span>';
+    } else {
+      d.innerHTML = nm + esc(m.text) + '<span class="t">' + (m.time || '') + '</span>';
+    }
+    box.appendChild(d);
+  });
+
+  if (restore) {
+    box.scrollTop = (dmScroll[dmPeer.pid] != null) ? dmScroll[dmPeer.pid] : box.scrollHeight;
+  } else if (scrollBottom || nearBottom) {
+    box.scrollTop = box.scrollHeight;
+  } else {
+    box.scrollTop = prevTop;
+  }
+}
+
+function playDMAudio(i, btn) {
+  if (!dmPeer) return;
+  const m = dmMsgs(dmPeer.pid)[i];
+  if (!m || !m.audio) return;
+  if (playing) { playing.pause(); playing = null; }
+
+  const a = new Audio('data:' + (m.mime || 'audio/webm') + ';base64,' + m.audio);
+  const bar = document.getElementById('dmw' + i);
+  a.ontimeupdate = function () {
+    if (a.duration && bar) bar.style.width = (a.currentTime / a.duration * 100) + '%';
+  };
+  a.onended = function () { btn.textContent = '▶'; if (bar) bar.style.width = '0%'; };
+  a.onerror = function () { btn.textContent = '⚠'; };
+
+  btn.textContent = '⏸';
+  a.play().catch(function () { btn.textContent = '▶'; });
+  playing = a;
+}
+
+/* ---------- إرسال في الخاص ---------- */
+function publishDM(obj) {
+  if (!client || !connected || !dmPeer) return;
+  try {
+    client.publish(dmTopicOf(dmPeer.pid), JSON.stringify(Object.assign({
+      n: myName, cid: MY_ID, pid: PID, dm: dmPeer.pid, ts: Date.now()
+    }, obj)));
+  } catch (e) {}
+}
+
+function dmSend() {
+  if (!dmPeer) return;
+  const input = document.getElementById('dmInput');
+  const text = input.value.trim();
+  if (!text || !connected) return;
+
+  const now = new Date();
+  const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const mid = newMid();
+
+  publishDM({ t: text, time: time, mid: mid, ts: Date.now() });
+
+  const arr = dmMsgs(dmPeer.pid);
+  arr.push({ from: 'me', name: myName, text: text, time: time, mid: mid, ts: Date.now() });
+  dmSave(dmPeer.pid, arr);
+  dmTouch(dmPeer.pid, dmPeer.name, text, Date.now(), 'me');
+
+  input.value = '';
+  renderDM(true);
+  renderChats();
+}
+
+function pickImgDM(inp) {
+  const f = inp.files && inp.files[0];
+  inp.value = '';
+  if (!f || !dmPeer) return;
+  if (!connected) { alert('مش متصل. استنى ثانية وجرّب تاني.'); return; }
+
+  const r = new FileReader();
+  r.onload = function () {
+    const img = new Image();
+    img.onload = function () {
+      const MAX = 1000;
+      let w = img.width, h = img.height;
+      if (w > MAX || h > MAX) {
+        const k = Math.min(MAX / w, MAX / h);
+        w = Math.round(w * k); h = Math.round(h * k);
+      }
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      const cx = cv.getContext('2d');
+      cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h);
+      cx.drawImage(img, 0, 0, w, h);
+
+      const b64 = cv.toDataURL('image/jpeg', 0.72).split(',')[1];
+      const now = new Date();
+      const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+      const mid = newMid();
+      const peer = dmPeer;
+
+      publishDM({ i: b64, im: 'image/jpeg', time: time, mid: mid, ts: Date.now() });
+
+      const arr = dmMsgs(peer.pid);
+      arr.push({ from: 'me', name: myName, text: '', img: b64, im: 'image/jpeg',
+                 time: time, mid: mid, ts: Date.now() });
+      dmSave(peer.pid, arr);
+      dmTouch(peer.pid, peer.name, '📷 صورة', Date.now(), 'me');
+      if (dmPeer && dmPeer.pid === peer.pid) renderDM(true);
+      renderChats();
+    };
+    img.src = String(r.result);
+  };
+  r.readAsDataURL(f);
+}
+
+function toggleStickersDM() {
+  const p = document.getElementById('dmStickers');
+  p.classList.toggle('hidden');
+  if (!p.innerHTML) {
+    p.innerHTML = STICKERS.map(function (e) {
+      return '<span onclick="sendStickerDM(\'' + e + '\')">' + e + '</span>';
+    }).join('');
+  }
+}
+
+function sendStickerDM(em) {
+  document.getElementById('dmStickers').classList.add('hidden');
+  if (!dmPeer || !connected) return;
+  const now = new Date();
+  const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  const mid = newMid();
+
+  publishDM({ st: em, time: time, mid: mid, ts: Date.now() });
+
+  const arr = dmMsgs(dmPeer.pid);
+  arr.push({ from: 'me', name: myName, text: '', sticker: em, time: time, mid: mid, ts: Date.now() });
+  dmSave(dmPeer.pid, arr);
+  dmTouch(dmPeer.pid, dmPeer.name, em, Date.now(), 'me');
+  renderDM(true);
+  renderChats();
+}
+
+/* ---------- رجوع زرار الأندرويد ---------- */
+window.addEventListener('popstate', function () {
+  if (navDepth > 0) navDepth--;
+  const sh = document.getElementById('members');
+  if (sh && !sh.classList.contains('hidden')) {
+    closeMembers();
+    navPush();
+    return;
+  }
+  if (view !== 'chats') showChats();
+});
+
+(function hookDmScroll() {
+  const b = document.getElementById('dmMsgs');
+  if (b) b.addEventListener('scroll', function () {
+    if (view === 'dm' && dmPeer) dmScroll[dmPeer.pid] = b.scrollTop;
+  });
+})();
+
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) return;
+  if (view === 'dm' && dmPeer) { dmClear(dmPeer.pid); renderChats(); }
+});
 
 (function autoLogin() {
   try {
