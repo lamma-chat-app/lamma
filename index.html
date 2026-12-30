@@ -280,6 +280,30 @@
   .codemsg.bad { color: #f15c6d; }
   .codemsg.ok { color: var(--accent); }
   .addhint { font-size: 11.5px; color: #667781; line-height: 1.9; text-align: center; }
+  /* ===== الحظر ===== */
+  #dm .who { min-width: 0; }
+  .blkbtn { flex: 0 0 auto; background: #2a3942; color: #e9edef; border: 1px solid #3a4a55;
+    border-radius: 15px; padding: 6px 10px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    font-family: inherit; white-space: nowrap; }
+  .blkbtn:active { background: #3a4a55; }
+  .blkbtn.blocked { background: #4a1d24; color: #ff9aa6; border-color: #7a2c37; }
+  .blkbar { flex: 0 0 auto; background: #2a1216; border-bottom: 1px solid #4a1d24;
+    color: #ffd9dd; padding: 9px 14px; display: flex; align-items: center; gap: 10px; }
+  .blkbar .bt { flex: 1 1 auto; min-width: 0; font-size: 12px; line-height: 1.7; color: #e8c9ce; }
+  .blkbar .bt b { display: block; font-size: 13px; color: #ff9aa6; }
+  .blkbar button { flex: 0 0 auto; background: var(--accent); color: #0b141a; border: none;
+    border-radius: 16px; padding: 8px 13px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+  .blkbar.hidden { display: none !important; }
+  .crow .cinfo span.blk { color: #f15c6d; }
+  #dmInput:disabled { opacity: .55; }
+  .blkbody { padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .blkbody .bname { font-size: 17px; color: #e9edef; font-weight: 700; }
+  .blkbody .bhint { font-size: 12.5px; color: #8696a0; line-height: 1.9; }
+  .blkbody .bgo { width: 100%; background: #f15c6d; color: #fff; border: none; border-radius: 10px;
+    padding: 14px; font-size: 15.5px; font-weight: 700; cursor: pointer; }
+  .blkbody .bgo.un { background: var(--accent); color: #0b141a; }
+  .blkbody .bcancel { width: 100%; background: #2a3942; color: #e9edef; border: none; border-radius: 10px;
+    padding: 13px; font-size: 14px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -439,6 +463,12 @@
     <button class="gear" onclick="openMembers()" title="الأعضاء" style="display:flex;align-items:center">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm7.5.5a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6zM2.5 19.5c0-2.9 2.9-5 6.5-5s6.5 2.1 6.5 5v.5h-13v-.5zm14.2-3.6c2.6.3 4.3 1.9 4.3 4.1v.5h-4.2c0-1.9-.6-3.4-1.6-4.4.5-.1 1-.2 1.5-.2z"/></svg>
     </button>
+    <button class="blkbtn" id="dmBlockTop" onclick="openBlockSheet()">حظر</button>
+  </div>
+
+  <div class="blkbar hidden" id="dmBlkBar">
+    <div class="bt"><b>حظرت <span id="dmBlkName">—</span></b>رسايله ومكالماته مش بتوصل لك.</div>
+    <button onclick="unblockCurrent()">فك الحظر</button>
   </div>
 
   <div class="messages" id="dmMsgs"></div>
@@ -479,6 +509,24 @@
     <button class="codego" id="codeGoBtn" onclick="addByCode()">افتح الشات</button>
     <div id="codeMsg" class="codemsg"></div>
     <div class="addhint">كودك في أعلى قائمة الشاتات. دوس «نسخ» أو «مشاركة» وابعته لصاحبك على أي تطبيق — مش لازم تكونوا في نفس الغرفة.</div>
+  </div>
+</div>
+
+<div id="blockSheet" class="sheet hidden">
+  <div class="topbar">
+    <button class="backbtn" onclick="closeBlockSheet()" title="اقفل">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="who">
+      <b id="blockSheetTitle">حظر</b>
+      <span>الحظر بيمشي على الجهاز ده بس</span>
+    </div>
+  </div>
+  <div class="blkbody">
+    <div class="bname" id="blockWho">—</div>
+    <div class="bhint" id="blockHint">—</div>
+    <button class="bgo" id="blockGo" onclick="blockCurrent()">احظر الشخص ده</button>
+    <button class="bcancel" onclick="closeBlockSheet()">إلغاء</button>
   </div>
 </div>
 
@@ -622,6 +670,7 @@ function dmTouch(pid, name, last, ts, who) {
   return e;
 }
 function dmBump(pid) {
+  if (isBlocked(pid)) return;
   const a = dmIndex();
   const e = a.filter(x => x && x.pid === pid)[0];
   if (!e) return;
@@ -640,6 +689,105 @@ function dmClear(pid) {
 function dmMsgs(pid) { const a = jload(DMMSG + room + '_' + pid, []); return Array.isArray(a) ? a : []; }
 function dmSave(pid, arr) { jsave(DMMSG + room + '_' + pid, arr); }
 
+/* ============================================================
+   الحظر — بالشخص (مش بالغرفة)، وبيتحفظ على الجهاز
+   عشان يفضل شغال بعد ما تقفل التطبيق وتفتحه تاني.
+   ============================================================ */
+const BLKKEY = 'chat3_blocked';
+
+function blkAll() {
+  const o = jload(BLKKEY, {});
+  return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+}
+function blkSaveAll(o) { jsave(BLKKEY, o); }
+function isBlocked(pid) { return !!(pid && blkAll()[pid]); }
+
+/* المحادثة اللي قدامه دلوقتي محظورة؟ */
+function dmBlockedNow() { return !!(dmPeer && isBlocked(dmPeer.pid)); }
+
+function blockPid(pid, name) {
+  if (!pid || pid === PID) return;
+  const o = blkAll();
+  o[pid] = { name: name || '', at: Date.now() };
+  blkSaveAll(o);
+  dmClear(pid);
+  /* لو في مكالمة شغالة أو جاية منه، بتتقفل في نفس اللحظة */
+  if (callState !== 'idle' && callCtx === 'dm' && callDmPeer === pid) {
+    try { sig({ call: 'end' }); } catch (e) {}
+    cleanupCall();
+  }
+  refreshBlockUI();
+  renderChats();
+}
+
+function unblockPid(pid) {
+  if (!pid) return;
+  const o = blkAll();
+  if (!o[pid]) return;
+  delete o[pid];
+  blkSaveAll(o);
+  refreshBlockUI();
+  renderChats();
+  if (dmPeer && dmPeer.pid === pid) { ensureDmSub(pid); dmAskSync(pid); }
+}
+
+function openBlockSheet() {
+  if (!dmPeer) return;
+  const b = isBlocked(dmPeer.pid);
+  document.getElementById('blockWho').textContent = dmPeer.name || '—';
+  document.getElementById('blockSheetTitle').textContent = b ? 'فك الحظر' : 'حظر';
+  document.getElementById('blockHint').textContent = b
+    ? 'لو فكيت الحظر، رسايله ومكالماته هترجع توصلك زي الأول، والمحادثة القديمة زي ما هي.'
+    : 'لو حظرته، رسايله ومكالماته مش هتوصل لك خالص. المحادثة القديمة بتفضل زي ما هي، وتقدر تفك الحظر في أي وقت.';
+  const go = document.getElementById('blockGo');
+  go.textContent = b ? 'فك الحظر' : 'احظر الشخص ده';
+  go.className = 'bgo' + (b ? ' un' : '');
+  document.getElementById('blockSheet').classList.remove('hidden');
+}
+
+function closeBlockSheet() {
+  const el = document.getElementById('blockSheet');
+  if (el) el.classList.add('hidden');
+}
+
+function blockCurrent() {
+  if (!dmPeer) return;
+  if (isBlocked(dmPeer.pid)) unblockPid(dmPeer.pid);
+  else blockPid(dmPeer.pid, dmPeer.name);
+  closeBlockSheet();
+}
+
+function unblockCurrent() { if (dmPeer) unblockPid(dmPeer.pid); }
+
+/* البانر + زرار الهيدر + خانة الكتابة: كلهم بيتبعوا حالة الحظر */
+function refreshBlockUI() {
+  const blocked = dmBlockedNow();
+  const bar = document.getElementById('dmBlkBar');
+  if (bar) {
+    if (blocked) {
+      const nm = document.getElementById('dmBlkName');
+      if (nm) nm.textContent = (dmPeer && dmPeer.name) || '—';
+      bar.classList.remove('hidden');
+    } else {
+      bar.classList.add('hidden');
+    }
+  }
+  const top = document.getElementById('dmBlockTop');
+  if (top) {
+    top.classList.toggle('blocked', blocked);
+    top.textContent = blocked ? 'فك الحظر' : 'حظر';
+    top.title = blocked ? 'فك الحظر' : 'حظر الشخص ده';
+  }
+  const inp = document.getElementById('dmInput');
+  if (inp) {
+    inp.disabled = blocked;
+    inp.placeholder = blocked ? 'محظور' : 'اكتب رسالة';
+  }
+  const sb = document.getElementById('dmSendBtn');
+  if (sb) sb.disabled = blocked || !connected;
+  if (blocked) setDmStatus();
+}
+
 function roomUnread() { const n = parseInt(localStorage.getItem(ROOMUNR + room) || '0', 10); return isNaN(n) ? 0 : n; }
 function roomUnreadSet(n) { try { localStorage.setItem(ROOMUNR + room, String(n)); } catch (e) {} }
 
@@ -651,6 +799,7 @@ function saveMembers() { jsave(MEMKEY + room, members); }
 
 function noteMember(m) {
   if (!m || !m.pid || !m.n || m.pid === PID) return;
+  if (isBlocked(m.pid)) return;
   const cur = members[m.pid] || {};
   const prev = (m.t || m.st || (m.i ? '📷 صورة' : (m.a ? '🎤 رسالة صوتية' : ''))) || cur.last || '';
   members[m.pid] = { pid: m.pid, name: m.n, lastSeen: Date.now(), last: prev, lastTs: m.ts || Date.now() };
@@ -676,6 +825,7 @@ function subscribeAllDMs() {
    آخر اللي عنده — عشان مفيش رسالة تضيع */
 function dmAskSync(pid) {
   if (!pid || !client || !connected) return;
+  if (isBlocked(pid)) return;
   try {
     client.publish(dmTopicOf(pid), JSON.stringify({
       n: myName, pid: PID, cid: MY_ID, q: 1, since: lastTsOf(dmMsgs(pid)), ts: Date.now()
@@ -685,6 +835,7 @@ function dmAskSync(pid) {
 
 function dmReplay(pid, since) {
   if (!pid || !client || !connected) return;
+  if (isBlocked(pid)) return;
   const arr = dmMsgs(pid);
   const cut = Date.now() - SYNC_MAX_AGE;
   since = since || 0;
@@ -815,6 +966,7 @@ function connect() {
     setStatus('متصل', 'ok');
     document.getElementById('sendBtn').disabled = false;
     document.getElementById('dmSendBtn').disabled = false;
+    refreshBlockUI();
     client.subscribe('simochat/' + room, { qos: 0 });
     render();
     subscribeAllDMs();
@@ -832,6 +984,7 @@ function connect() {
     setStatus('الاتصال قطع', 'bad');
     document.getElementById('sendBtn').disabled = true;
     document.getElementById('dmSendBtn').disabled = true;
+    if (dmBlockedNow()) refreshBlockUI();
   });
   client.on('error', () => setStatus('مشكلة في الاتصال', 'bad'));
 
@@ -840,6 +993,9 @@ function connect() {
     try { m = JSON.parse(payload.toString()); } catch (e) { return; }
     if (!m || !m.n) return;
     if (m.cid && m.cid === MY_ID) return;   // رسالتك انت، مش مستنية تيجي من السيرفر تاني
+
+    /* محظور: مفيش رسايل ولا مكالمات ولا أي حاجة منه بتوصل — بتترمي هنا قبل أي حاجة تانية */
+    if (m.pid && isBlocked(m.pid)) return;
 
     /* حد بيدور عليّا بكودي */
     if (topic && String(topic) === inboxTopic()) { onInbox(m); return; }
@@ -1458,6 +1614,7 @@ async function toggleRec(kind) {
   const btn = document.getElementById(isDM ? 'dmMicBtn' : 'micBtn');
   const ph  = document.getElementById(isDM ? 'dmInput' : 'input');
 
+  if (isDM && dmPeer && isBlocked(dmPeer.pid)) return;
   if (rec && rec.state === 'recording') { rec.stop(); return; }
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1590,6 +1747,7 @@ function logout() {
   document.getElementById('chats').classList.add('hidden');
   document.getElementById('members').classList.add('hidden');
   document.getElementById('addPerson').classList.add('hidden');
+  document.getElementById('blockSheet').classList.add('hidden');
   if (pendingAdd) { clearTimeout(pendingAdd.timer); pendingAdd = null; }
   view = 'chats'; dmPeer = null;
   if (memberTimer) { clearInterval(memberTimer); memberTimer = null; }
@@ -2284,6 +2442,7 @@ function syncPayloadOf(x) {
 /* واحد طلب اللي فات: نبعتله اللي عنده */
 function handleSyncReq(m) {
   if (!m || !m.pid || m.pid === PID) return;
+  if (isBlocked(m.pid)) return;
   const since = m.since || 0;
   const cut = Date.now() - SYNC_MAX_AGE;
   const mine = loadMsgs().filter(function (x) {
@@ -2332,6 +2491,7 @@ function handleSyncRep(m) {
   let added = 0;
   m.msgs.forEach(function (x) {
     if (!x || !x.ts) return;
+    if (x.pid && isBlocked(x.pid)) return;
     const k = syncKey({ mid: x.mid, ts: x.ts, name: x.n, text: x.t,
                         sticker: x.st, audio: x.a, img: x.i });
     if (have[k]) return;
@@ -2428,6 +2588,7 @@ function finishAdd(pid, name) {
 
 function onInbox(m) {
   if (!m || !m.pid || m.pid === PID) return;
+  if (isBlocked(m.pid)) return;
   if (!m.hello) return;
   const known = dmEntry(m.pid);
   dmTouch(m.pid, m.n || (known && known.name) || '—',
@@ -2544,6 +2705,7 @@ function openDM(pid, name) {
   setTimeout(function () { dmAskSync(pid); }, 700);
   document.getElementById('dmAv').textContent = (dmPeer.name || '?').trim()[0] || '?';
   document.getElementById('dmName').textContent = dmPeer.name;
+  refreshBlockUI();
   setDmStatus();
   dmClear(pid);
   renderDM(false, true);
@@ -2551,6 +2713,8 @@ function openDM(pid, name) {
 }
 
 function goBack() {
+  const bs = document.getElementById('blockSheet');
+  if (bs && !bs.classList.contains('hidden')) { closeBlockSheet(); return; }
   const ap = document.getElementById('addPerson');
   if (ap && !ap.classList.contains('hidden')) { closeAddPerson(); return; }
   const sh = document.getElementById('members');
@@ -2564,6 +2728,7 @@ function setDmStatus() {
   if (!dmPeer) return;
   const el = document.getElementById('dmStatus');
   if (!el) return;
+  if (isBlocked(dmPeer.pid)) { el.textContent = 'محظور'; el.className = 'bad'; return; }
   const mb = members[dmPeer.pid];
   const on = mb && (Date.now() - (mb.lastSeen || 0) < 120000);
   el.textContent = on ? 'متصل دلوقتي' : 'خاص — بينكم انتوا الاتنين';
@@ -2672,8 +2837,10 @@ function renderChats() {
 
   dmIndex().forEach(function (e) {
     if (!e || !e.pid) return;
+    const blk = isBlocked(e.pid);
     items.push({ kind: 'dm', pid: e.pid, ts: e.lastTs || 0, title: e.name || '—',
-                 sub: e.last || 'ابدأ الكلام', unread: e.unread || 0,
+                 sub: blk ? 'محظور — دوس تفتح' : (e.last || 'ابدأ الكلام'),
+                 unread: blk ? 0 : (e.unread || 0), blocked: blk,
                  av: (e.name || '?').trim()[0] || '?' });
   });
 
@@ -2681,7 +2848,7 @@ function renderChats() {
 
   /* مش بنعيد بناء القائمة لو مفيش جديد — عشان دوسة الايد متضيعش */
   const sig = JSON.stringify(items.map(function (it) {
-    return [it.kind, it.pid || '', it.title, it.sub, it.unread, timeLabel(it.ts)];
+    return [it.kind, it.pid || '', it.title, it.sub, it.unread, timeLabel(it.ts), it.blocked ? 1 : 0];
   }));
   if (sig === chatSig) return;
   chatSig = sig;
@@ -2692,7 +2859,7 @@ function renderChats() {
     row.className = 'crow';
     row.innerHTML =
       '<div class="avatar' + (it.roomAv ? ' room' : '') + '">' + esc(it.av) + '</div>' +
-      '<div class="cinfo"><b>' + esc(it.title) + '</b><span>' + esc(it.sub) + '</span></div>' +
+      '<div class="cinfo"><b>' + esc(it.title) + '</b><span' + (it.blocked ? ' class="blk"' : '') + '>' + esc(it.sub) + '</span></div>' +
       '<div class="cmeta"><span class="ctime">' + timeLabel(it.ts) + '</span>' +
         (it.unread ? '<span class="badge">' + (it.unread > 99 ? '99+' : it.unread) + '</span>' : '') +
       '</div>';
@@ -2705,6 +2872,9 @@ function renderChats() {
 function onDM(topic, m) {
   const peerPid = peerFromTopic(topic);
   if (!peerPid || peerPid === PID) return;
+
+  /* محظور: رسايله ومكالماته بتترمي هنا — مفيش رن، مفيش إشعار، مفيش رد */
+  if (isBlocked(peerPid)) return;
 
   /* مكالمة خاصة: إشاراتها بتيجي على الموضوع ده — مش على موضوع الغرفة */
   if (m.call) { handleSignal(m, peerPid); return; }
@@ -2840,6 +3010,7 @@ function publishDM(obj) {
 
 function dmSend() {
   if (!dmPeer) return;
+  if (isBlocked(dmPeer.pid)) return;
   const input = document.getElementById('dmInput');
   const text = input.value.trim();
   if (!text || !connected) return;
@@ -2864,6 +3035,7 @@ function pickImgDM(inp) {
   const f = inp.files && inp.files[0];
   inp.value = '';
   if (!f || !dmPeer) return;
+  if (isBlocked(dmPeer.pid)) return;
   if (!connected) { alert('مش متصل. استنى ثانية وجرّب تاني.'); return; }
 
   const r = new FileReader();
@@ -2916,6 +3088,7 @@ function toggleStickersDM() {
 function sendStickerDM(em) {
   document.getElementById('dmStickers').classList.add('hidden');
   if (!dmPeer || !connected) return;
+  if (isBlocked(dmPeer.pid)) return;
   const now = new Date();
   const time = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   const mid = newMid();
@@ -2933,6 +3106,12 @@ function sendStickerDM(em) {
 /* ---------- رجوع زرار الأندرويد ---------- */
 window.addEventListener('popstate', function () {
   if (navDepth > 0) navDepth--;
+  const bs = document.getElementById('blockSheet');
+  if (bs && !bs.classList.contains('hidden')) {
+    closeBlockSheet();
+    navPush();
+    return;
+  }
   const ap = document.getElementById('addPerson');
   if (ap && !ap.classList.contains('hidden')) {
     closeAddPerson();
